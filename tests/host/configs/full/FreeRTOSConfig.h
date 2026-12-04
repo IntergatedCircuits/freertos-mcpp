@@ -5,8 +5,7 @@
 
 #define configSUPPORT_STATIC_ALLOCATION         1
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
-/* the application memory callbacks come from src/helpers/tasks_static.c */
-#define configKERNEL_PROVIDED_STATIC_MEMORY     0
+#define configKERNEL_PROVIDED_STATIC_MEMORY     1
 #define configUSE_TIMERS                        1
 #define configUSE_MUTEXES                       1
 #define configUSE_RECURSIVE_MUTEXES             1

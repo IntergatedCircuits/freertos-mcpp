@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_PEND_CALL_HPP_
-#define __FREERTOS_PEND_CALL_HPP_
+#ifndef FREERTOS_MCPP_PEND_CALL_HPP
+#define FREERTOS_MCPP_PEND_CALL_HPP
 
 #include "freertos/stdlib.hpp"
 #include "freertos/tick_timer.hpp"
@@ -118,4 +118,4 @@ bool pend_call(pend_function_0 func, tick_timer::duration waittime = tick_timer:
 #endif // (configUSE_TIMERS == 1)
 } // namespace freertos
 
-#endif // __FREERTOS_PEND_CALL_HPP_
+#endif // FREERTOS_MCPP_PEND_CALL_HPP

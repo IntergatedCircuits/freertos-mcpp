@@ -5,7 +5,6 @@
 
 #define configSUPPORT_STATIC_ALLOCATION         1
 #define configSUPPORT_DYNAMIC_ALLOCATION        0
-/* src/helpers/tasks_static.c is built too, and must not clash with this */
 #define configKERNEL_PROVIDED_STATIC_MEMORY     1
 #define configUSE_TIMERS                        1
 #define configUSE_MUTEXES                       1

@@ -42,6 +42,22 @@ static_assert(!std::is_move_constructible<thread>::value, "thread is movable");
 static_assert(!std::is_copy_constructible<queue>::value, "queue is copyable");
 static_assert(!std::is_copy_constructible<binary_semaphore>::value, "semaphore is copyable");
 static_assert(!std::is_copy_constructible<condition_variable_any>::value, "cv is copyable");
+static_assert(!std::is_move_constructible<condition_variable_any>::value, "cv is movable");
+static_assert(!std::is_copy_constructible<event_group>::value, "event_group is copyable");
+static_assert(!std::is_move_assignable<event_group>::value, "event_group is movable");
+#if (configUSE_TIMERS == 1)
+static_assert(!std::is_copy_constructible<timed_service>::value, "timed_service is copyable");
+#endif
+
+// queue is only usable through its derived classes
+static_assert(!std::is_destructible<queue>::value, "queue is destructible");
+static_assert(std::is_destructible<message_queue<int, 2>>::value, "queue isn't destructible");
+
+static_assert(thread::hardware_concurrency() >= 1, "at least one core");
+constexpr events combined_events = events(1) | events(2);
+static_assert(combined_events == 3u, "events combine");
+static_assert(std::is_same<decltype(std::declval<binary_semaphore&>().release()), bool>::value,
+              "release() reports saturation");
 
 static_assert(tick_timer::is_steady, "tick_timer is a steady clock");
 
@@ -67,8 +83,15 @@ struct has_replace : std::false_type
 template <class Q>
 struct has_replace<Q, decltype(std::declval<Q&>().replace(std::declval<int>()))> : std::true_type
 {};
-static_assert(has_replace<shallow_copy_queue<int, 1>>::value, "mailbox has replace()");
-static_assert(!has_replace<shallow_copy_queue<int, 2>>::value, "queue has no replace()");
+// the old queue names still work, with a deprecation warning
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+static_assert(std::is_same<shallow_copy_queue<int, 2>, message_queue<int, 2>>::value, "alias");
+static_assert(std::is_same<ishallow_copy_queue<int>, imessage_queue<int>>::value, "alias");
+#pragma GCC diagnostic pop
+
+static_assert(has_replace<message_queue<int, 1>>::value, "mailbox has replace()");
+static_assert(!has_replace<message_queue<int, 2>>::value, "queue has no replace()");
 
 struct worker
 {
@@ -237,7 +260,7 @@ void use_notifications()
 
 void use_queue()
 {
-    shallow_copy_queue<int, 4> q;
+    message_queue<int, 4> q;
     int value = 0;
 
     (void)decltype(q)::max_size();
@@ -256,7 +279,7 @@ void use_queue()
     (void)q.pop_front(&value);
     (void)q.pop_front(&value, tick_timer::duration(1));
 
-    shallow_copy_queue<int, 1> mailbox;
+    message_queue<int, 1> mailbox;
     mailbox.replace(value);
 }
 

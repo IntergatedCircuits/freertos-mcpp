@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_EVENT_GROUP_HPP_
-#define __FREERTOS_EVENT_GROUP_HPP_
+#ifndef FREERTOS_MCPP_EVENT_GROUP_HPP
+#define FREERTOS_MCPP_EVENT_GROUP_HPP
 
 #include "freertos/tick_timer.hpp"
-
-struct EventGroupDef_t;
+#if ESP_PLATFORM
+#include <freertos/event_groups.h>
+#else
+#include <event_groups.h>
+#endif
 
 namespace freertos
 {
@@ -12,13 +15,14 @@ namespace freertos
 class events
 {
   public:
-    using value_type = ::TickType_t;
+    using value_type = ::EventBits_t;
 
     constexpr explicit events() : value_(0) {}
     constexpr explicit events(value_type value) : value_(value) {}
     operator value_type&() { return value_; }
     constexpr operator value_type() const { return value_; }
     constexpr events operator&(events other) const { return events(value_ & other.value_); }
+    constexpr events operator|(events other) const { return events(value_ | other.value_); }
 
     static constexpr events max()
     {
@@ -43,6 +47,12 @@ class events
 class event_group : private ::StaticEventGroup_t
 {
   public:
+    // kernel objects are neither copyable nor movable
+    event_group(const event_group&) = delete;
+    event_group& operator=(const event_group&) = delete;
+    event_group(event_group&&) = delete;
+    event_group& operator=(event_group&&) = delete;
+
     /// @brief  Constructs a event_group statically.
     /// @remark Thread context callable
     event_group();
@@ -182,4 +192,4 @@ class event_group : private ::StaticEventGroup_t
 };
 } // namespace freertos
 
-#endif // __FREERTOS_EVENT_GROUP_HPP_
+#endif // FREERTOS_MCPP_EVENT_GROUP_HPP

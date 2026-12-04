@@ -37,7 +37,7 @@ fill_state observe_in_isr(const Q& q)
 // R1: full() and empty() were swapped in thread context
 void test_full_and_empty()
 {
-    shallow_copy_queue<int, 2> q;
+    message_queue<int, 2> q;
 
     for (auto state : {observe(q), observe_in_isr(q)})
     {
@@ -66,7 +66,7 @@ void test_full_and_empty()
 
 void test_order_and_isr_access()
 {
-    shallow_copy_queue<int, 3> q;
+    message_queue<int, 3> q;
     TEST_ASSERT_TRUE(q.push_back(2));
     TEST_ASSERT_TRUE(q.push_front(1));
 
@@ -97,7 +97,7 @@ void test_order_and_isr_access()
 // R25: replace() is a mailbox operation
 void test_mailbox_replace()
 {
-    shallow_copy_queue<int, 1> mailbox;
+    message_queue<int, 1> mailbox;
     mailbox.replace(1);
     mailbox.replace(2);
     auto fn = [&]()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_TIMED_SERVICE_HPP_
-#define __FREERTOS_TIMED_SERVICE_HPP_
+#ifndef FREERTOS_MCPP_TIMED_SERVICE_HPP
+#define FREERTOS_MCPP_TIMED_SERVICE_HPP
 
 #include "freertos/tick_timer.hpp"
 
@@ -15,6 +15,12 @@ class thread;
 class timed_service : protected ::StaticTimer_t
 {
   public:
+    // kernel objects are neither copyable nor movable
+    timed_service(const timed_service&) = delete;
+    timed_service& operator=(const timed_service&) = delete;
+    timed_service(timed_service&&) = delete;
+    timed_service& operator=(timed_service&&) = delete;
+
     using function = void (*)(timed_service*);
 
     ~timed_service();
@@ -51,16 +57,9 @@ class timed_service : protected ::StaticTimer_t
     }
 
     static thread* get_service_thread();
-
-    // non-copyable
-    timed_service(const timed_service&) = delete;
-    timed_service& operator=(const timed_service&) = delete;
-    // non-movable
-    timed_service(const timed_service&&) = delete;
-    timed_service& operator=(const timed_service&&) = delete;
 };
 
 #endif // (configUSE_TIMERS == 1)
 } // namespace freertos
 
-#endif // __FREERTOS_TIMED_SERVICE_H_
+#endif // FREERTOS_MCPP_TIMED_SERVICE_HPP

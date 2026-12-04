@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_SCHEDULER_HPP_
-#define __FREERTOS_SCHEDULER_HPP_
+#ifndef FREERTOS_MCPP_SCHEDULER_HPP
+#define FREERTOS_MCPP_SCHEDULER_HPP
 
 #include "freertos/stdlib.hpp"
 #include "freertos/thread.hpp"
@@ -56,4 +56,4 @@ class scheduler
 
 } // namespace freertos
 
-#endif // __FREERTOS_SCHEDULER_HPP_
+#endif // FREERTOS_MCPP_SCHEDULER_HPP

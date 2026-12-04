@@ -66,7 +66,7 @@ target_include_directories(unity SYSTEM PUBLIC "${UNITY_PATH}/src")
 find_package(Threads REQUIRED)
 include(compile/header_check.cmake)
 
-set(warning_flags -Wall -Wextra -Werror)
+set(warning_flags -Wall -Wextra -Wpedantic -Werror)
 
 file(GLOB library_sources CONFIGURE_DEPENDS "${FREERTOS_MCPP_ROOT}/src/*.cpp")
 file(GLOB runtime_test_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/common/*.cpp")
@@ -118,25 +118,11 @@ foreach(variant IN LISTS FREERTOS_MCPP_TEST_VARIANTS)
         set(suffix ${variant}_cxx${std})
 
         # the library itself: an object library, so every source ends up in the image
-        add_library(freertos_mcpp_${suffix} OBJECT
-            ${library_sources}
-            "${FREERTOS_MCPP_ROOT}/src/helpers/tasks_static.c"
-        )
+        add_library(freertos_mcpp_${suffix} OBJECT ${library_sources})
         target_include_directories(freertos_mcpp_${suffix} PUBLIC "${FREERTOS_MCPP_ROOT}/include")
         target_link_libraries(freertos_mcpp_${suffix} PUBLIC ${config_target})
         target_compile_options(freertos_mcpp_${suffix} PRIVATE ${warning_flags})
         set_target_properties(freertos_mcpp_${suffix} PROPERTIES
-            CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
-
-        # the optional helpers: compiled only, since they replace the host's allocator
-        add_library(freertos_mcpp_helpers_${suffix} OBJECT
-            "${FREERTOS_MCPP_ROOT}/src/helpers/malloc_free.c"
-            "${FREERTOS_MCPP_ROOT}/src/helpers/new_delete_ops.cpp"
-            "${FREERTOS_MCPP_ROOT}/src/helpers/runtime_stats_timer.c"
-        )
-        target_link_libraries(freertos_mcpp_helpers_${suffix} PRIVATE ${config_target})
-        target_compile_options(freertos_mcpp_helpers_${suffix} PRIVATE ${warning_flags})
-        set_target_properties(freertos_mcpp_helpers_${suffix} PROPERTIES
             CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 
         # compile checks, linked into an image
@@ -151,7 +137,6 @@ foreach(variant IN LISTS FREERTOS_MCPP_TEST_VARIANTS)
         set_target_properties(build_check_${suffix} PROPERTIES
             CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
 
-        add_dependencies(build_check_${suffix} freertos_mcpp_helpers_${suffix})
         add_test(NAME build_check_${suffix} COMMAND build_check_${suffix})
     endforeach()
 
@@ -159,7 +144,6 @@ foreach(variant IN LISTS FREERTOS_MCPP_TEST_VARIANTS)
     set(std ${FREERTOS_MCPP_TEST_RUNTIME_CXX_STANDARD})
     add_executable(runtime_test_${variant}
         ${library_sources}
-        "${FREERTOS_MCPP_ROOT}/src/helpers/tasks_static.c"
         ${runtime_test_sources}
         host/platform_host.cpp
     )

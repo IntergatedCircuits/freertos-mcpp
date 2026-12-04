@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_CONDITION_VARIABLE_HPP_
-#define __FREERTOS_CONDITION_VARIABLE_HPP_
+#ifndef FREERTOS_MCPP_CONDITION_VARIABLE_HPP
+#define FREERTOS_MCPP_CONDITION_VARIABLE_HPP
 
 #include "freertos/cpu.hpp"
 #include "freertos/mutex.hpp"
@@ -13,6 +13,12 @@ namespace freertos
 class condition_variable_any
 {
   public:
+    // kernel objects are neither copyable nor movable
+    condition_variable_any(const condition_variable_any&) = delete;
+    condition_variable_any& operator=(const condition_variable_any&) = delete;
+    condition_variable_any(condition_variable_any&&) = delete;
+    condition_variable_any& operator=(condition_variable_any&&) = delete;
+
     /// @brief  Constructs a condition_variable statically.
     /// @remark Thread context callable
     condition_variable_any();
@@ -147,14 +153,10 @@ class condition_variable_any
     cpu::critical_section lock_{};
     waiter* head_ = nullptr;
 
-    // non-copyable
-    condition_variable_any(const condition_variable_any&) = delete;
-    condition_variable_any& operator=(const condition_variable_any&) = delete;
-
     void enqueue(waiter& w);
     bool block(waiter& w, tick_timer::duration rel_time);
     waiter* dequeue_locked();
 };
 } // namespace freertos
 
-#endif // __FREERTOS_CONDITION_VARIABLE_HPP_
+#endif // FREERTOS_MCPP_CONDITION_VARIABLE_HPP

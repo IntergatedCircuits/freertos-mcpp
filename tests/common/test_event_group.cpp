@@ -11,7 +11,7 @@ namespace
 {
 const events flag_a{1 << 0};
 const events flag_b{1 << 1};
-const events flag_ab{(1 << 0) | (1 << 1)};
+const events flag_ab = flag_a | flag_b;
 
 // R9: a timed out wait_all returned the partially set flags
 void test_wait_all_timeout_returns_zero()

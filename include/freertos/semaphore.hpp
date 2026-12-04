@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_SEMAPHORE_HPP_
-#define __FREERTOS_SEMAPHORE_HPP_
+#ifndef FREERTOS_MCPP_SEMAPHORE_HPP
+#define FREERTOS_MCPP_SEMAPHORE_HPP
 
 #include "freertos/queue.hpp"
 
@@ -47,8 +47,9 @@ class semaphore : protected queue
 
     /// @brief  Makes the semaphore available a given number of times.
     /// @param  update: the number of available signals to send
+    /// @return true if all signals were sent, false if the count reached its maximum
     /// @remark Thread and ISR context callable
-    inline void release(count_type update = 1) { (void)give(update); }
+    inline bool release(count_type update = 1) { return give(update); }
 
     /// @brief  Function to observe the semaphore's current acquirable count.
     /// @return The semaphore's acquirable count
@@ -103,4 +104,4 @@ class binary_semaphore : public semaphore
 };
 } // namespace freertos
 
-#endif // __FREERTOS_SEMAPHORE_HPP_
+#endif // FREERTOS_MCPP_SEMAPHORE_HPP

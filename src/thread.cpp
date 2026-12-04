@@ -179,7 +179,7 @@ thread::id thread::get_id() const
     return reinterpret_cast<id>(handle());
 }
 
-const char* thread::get_name()
+const char* thread::get_name() const
 {
     return const_cast<const char*>(pcTaskGetName(handle()));
 }
@@ -250,27 +250,15 @@ bool thread::notifier::notify(unsigned action, notify_value value)
 {
     if (!this_cpu::is_in_isr())
     {
-        return
-#if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-            xTaskNotifyAndQueryIndexed(handle(), index_
-#else
-            xTaskNotifyAndQuery(handle()
-#endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-                                       ,
-                                       value, static_cast<eNotifyAction>(action), &last_value_);
+        return xTaskNotifyAndQueryIndexed(handle(), index(), value,
+                                          static_cast<eNotifyAction>(action), &last_value_);
     }
     else
     {
         BaseType_t needs_yield = false;
-        bool success =
-#if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-            xTaskNotifyAndQueryIndexedFromISR(handle(), index_
-#else
-            xTaskNotifyAndQueryFromISR(handle()
-#endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-                                              ,
-                                              value, static_cast<eNotifyAction>(action),
-                                              &last_value_, &needs_yield);
+        bool success = xTaskNotifyAndQueryIndexedFromISR(handle(), index(), value,
+                                                         static_cast<eNotifyAction>(action),
+                                                         &last_value_, &needs_yield);
         portYIELD_FROM_ISR(needs_yield);
         return success;
     }
@@ -284,13 +272,7 @@ void thread::notifier::signal()
 bool thread::notifier::cancel_signal()
 {
     configASSERT(!this_cpu::is_in_isr());
-    return
-#if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-        xTaskNotifyStateClearIndexed(handle(), index_
-#else
-        xTaskNotifyStateClear(handle()
-#endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-        );
+    return xTaskNotifyStateClearIndexed(handle(), index());
 }
 
 void thread::notifier::increment()
@@ -306,14 +288,7 @@ void thread::notifier::set_flags(notify_value flags)
 notify_value thread::notifier::clear(notify_value flags)
 {
     configASSERT(!this_cpu::is_in_isr());
-    return
-#if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-        ulTaskNotifyValueClearIndexed(handle(), index_
-#else
-        ulTaskNotifyValueClear(handle()
-#endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
-                                      ,
-                                      flags);
+    return ulTaskNotifyValueClearIndexed(handle(), index(), flags);
 }
 
 bool thread::notifier::try_set_value(notify_value new_value)

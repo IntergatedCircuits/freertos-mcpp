@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_THREAD_HPP_
-#define __FREERTOS_THREAD_HPP_
+#ifndef FREERTOS_MCPP_THREAD_HPP
+#define FREERTOS_MCPP_THREAD_HPP
 
 #include "freertos/stdlib.hpp"
 #include "freertos/tick_timer.hpp"
@@ -57,6 +57,12 @@ using notify_value = std::uint32_t;
 class thread : private ::StaticTask_t
 {
   public:
+    // kernel objects are neither copyable nor movable
+    thread(const thread&) = delete;
+    thread& operator=(const thread&) = delete;
+    thread(thread&&) = delete;
+    thread& operator=(thread&&) = delete;
+
     static constexpr std::size_t NAME_MAX_SIZE =
         configMAX_TASK_NAME_LEN - 1; // exclude the terminating '\0'
 
@@ -64,10 +70,18 @@ class thread : private ::StaticTask_t
 
     using id = std::uintptr_t;
 
-    /// @brief  Number of concurrent threads supported.
-    /// @return Fixed to 0 since FreeRTOS doesn't have such limitation by design,
-    ///         only resource constraints apply
-    static constexpr unsigned int hardware_concurrency() { return 0; }
+    /// @brief  Number of threads that can run concurrently.
+    /// @return The number of cores the kernel schedules threads on
+    static constexpr unsigned int hardware_concurrency()
+    {
+#if defined(configNUMBER_OF_CORES)
+        return configNUMBER_OF_CORES;
+#elif defined(portNUM_PROCESSORS)
+        return portNUM_PROCESSORS;
+#else
+        return 1;
+#endif
+    }
 
     /// @brief  Signals to the thread's observer that it's being terminated,
     ///         and destroys the thread, stopping its execution and freeing
@@ -118,7 +132,7 @@ class thread : private ::StaticTask_t
     /// NAME_MAX_SIZE).
     /// @return Pointer to the thread's name
     /// @remark Thread and ISR context callable
-    const char* get_name();
+    const char* get_name() const;
 
     /// @brief  Possible operating states of a thread.
     enum class state
@@ -164,7 +178,8 @@ class thread : private ::StaticTask_t
     /// @remark Thread and ISR context callable
     priority get_priority() const;
 
-    /// @return Pointer to the currently executing thread
+    /// @brief  Changes the thread's priority level.
+    /// @param  prio: the new priority
     /// @remark Thread context callable
     void set_priority(priority prio);
 
@@ -183,6 +198,11 @@ class thread : private ::StaticTask_t
 
     /// @brief A lightweight synchronization and inter-process communication mechanism
     /// for a single thread.
+    /// @note  Each notifier object records the notification value it last saw
+    ///        (@ref get_last_value). Use separate notifier objects for different
+    ///        sending contexts (e.g. one per ISR and one per thread), otherwise that
+    ///        value is written concurrently. The notifications themselves are safe
+    ///        to send from any context.
     class notifier
     {
       public:
@@ -196,6 +216,7 @@ class thread : private ::StaticTask_t
 
 #endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
 
+        /// @brief  The thread's notification value before this object's last operation.
         inline notify_value get_last_value() const { return last_value_; }
 
         inline notify_value get_value() { return clear(0); }
@@ -245,6 +266,15 @@ class thread : private ::StaticTask_t
             return const_cast<thread*>(thread_)->handle();
         }
 
+        constexpr index_type index() const
+        {
+#if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
+            return index_;
+#else
+            return 0;
+#endif
+        }
+
         bool notify(unsigned action, notify_value value);
         notify_value clear(notify_value flags);
     };
@@ -264,13 +294,6 @@ class thread : private ::StaticTask_t
     }
 
   private:
-    // non-copyable
-    thread(const thread&) = delete;
-    thread& operator=(const thread&) = delete;
-    // non-movable
-    thread(const thread&&) = delete;
-    thread& operator=(const thread&&) = delete;
-
     void signal_exit();
 };
 
@@ -644,4 +667,4 @@ inline notify_value acquire_notification(thread::notifier::index_type index,
 } // namespace this_thread
 } // namespace freertos
 
-#endif // __FREERTOS_THREAD_HPP_
+#endif // FREERTOS_MCPP_THREAD_HPP

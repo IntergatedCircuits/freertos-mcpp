@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_TICK_TIMER_HPP_
-#define __FREERTOS_TICK_TIMER_HPP_
+#ifndef FREERTOS_MCPP_TICK_TIMER_HPP
+#define FREERTOS_MCPP_TICK_TIMER_HPP
 
 #include <chrono>
 #include <cstddef>
@@ -169,4 +169,4 @@ duration_until(const std::chrono::time_point<tick_timer, Duration>& abs_time)
 }
 } // namespace freertos
 
-#endif // __FREERTOS_TICK_TIMER_HPP_
+#endif // FREERTOS_MCPP_TICK_TIMER_HPP

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_STDLIB_HPP_
-#define __FREERTOS_STDLIB_HPP_
+#ifndef FREERTOS_MCPP_STDLIB_HPP
+#define FREERTOS_MCPP_STDLIB_HPP
 
 #include <cstring>
 #include <mutex>
-#include <condition_variable>
 #include <type_traits>
 #if __has_include(<bit>)
 #include <bit>
@@ -77,4 +76,4 @@ struct non_deduced
 
 } // namespace freertos
 
-#endif // __FREERTOS_STDLIB_HPP_
+#endif // FREERTOS_MCPP_STDLIB_HPP

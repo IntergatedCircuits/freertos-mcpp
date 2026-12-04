@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_MUTEX_HPP_
-#define __FREERTOS_MUTEX_HPP_
+#ifndef FREERTOS_MCPP_MUTEX_HPP
+#define FREERTOS_MCPP_MUTEX_HPP
 
 #include "freertos/semaphore.hpp"
 #include "freertos/stdlib.hpp"
@@ -120,4 +120,4 @@ using recursive_timed_mutex = recursive_mutex;
 #endif // (configUSE_MUTEXES == 1)
 } // namespace freertos
 
-#endif // __FREERTOS_MUTEX_HPP_
+#endif // FREERTOS_MCPP_MUTEX_HPP

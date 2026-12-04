@@ -28,6 +28,10 @@ see below:
 ```C
 // required globally
 #define configSUPPORT_STATIC_ALLOCATION         1
+// the kernel provides the idle and timer task memory (FreeRTOS V11 and later),
+// otherwise the application has to define vApplicationGetIdleTaskMemory()
+// and vApplicationGetTimerTaskMemory()
+#define configKERNEL_PROVIDED_STATIC_MEMORY     1
 
 // optional, to allow termination of threads and automatic resource freeing (see thread documentation)
 // NOTE: statically allocated threads are still not allowed to return!
@@ -42,13 +46,9 @@ see below:
 
 ```
 
-In addition to the C++ wrappers, there are helper files located in `src/helpers` for some common use-cases:
-
-1. `tasks_static.c` provides the idle and timer task memory that static allocation requires;
-   on FreeRTOS V11 and later, prefer `#define configKERNEL_PROVIDED_STATIC_MEMORY 1` instead
-   (the helper compiles to nothing when that option is set)
-2. `runtime_stats_timer.c` is a zero-cost runtime statistics timer for Cortex Mx architectures
-3. `malloc_free.c` and `new_delete_ops.cpp` redirect heap allocation to FreeRTOS's heap management
+In addition to the C++ wrappers, `src/helpers/runtime_stats_timer.c` is an optional
+zero-cost runtime statistics timer for Cortex-M architectures, which derives the counter
+from SysTick (see the file for the `FreeRTOSConfig.h` settings it needs).
 
 
 ## Usage notes
@@ -71,6 +71,20 @@ freertos::pend_call(w, freertos::member<&worker::on_event>, 42);
 // C++14
 freertos::static_thread<1024> t14(w, freertos::member_function<decltype(&worker::run), &worker::run>{});
 ```
+
+### Interrupt context
+
+Methods documented as "Thread and ISR context callable" detect the context at runtime,
+and call the `...FromISR` FreeRTOS API in an interrupt. In an interrupt:
+
+* nothing can block, so a non-zero wait time fails a `configASSERT`;
+* `event_group::set()` and `event_group::clear()` are deferred to the timer service thread
+  (they need `configUSE_TIMERS`), so they take effect later, and return `false`
+  if the timer service queue is full;
+* `pend_call()` runs the function later in the timer service thread, and returns `false`
+  if the timer service queue is full.
+
+The other methods take effect immediately in both contexts.
 
 ## Testing
 

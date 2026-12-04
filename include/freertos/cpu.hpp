@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_CPU_HPP_
-#define __FREERTOS_CPU_HPP_
+#ifndef FREERTOS_MCPP_CPU_HPP
+#define FREERTOS_MCPP_CPU_HPP
 
 #include "freertos/stdlib.hpp"
 #include "freertos/tick_timer.hpp"
@@ -51,4 +51,4 @@ bool is_in_isr();
 } // namespace this_cpu
 } // namespace freertos
 
-#endif // __FREERTOS_CPU_HPP_
+#endif // FREERTOS_MCPP_CPU_HPP

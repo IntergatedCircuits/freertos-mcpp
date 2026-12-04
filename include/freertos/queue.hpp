@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-#ifndef __FREERTOS_QUEUE_HPP_
-#define __FREERTOS_QUEUE_HPP_
+#ifndef FREERTOS_MCPP_QUEUE_HPP
+#define FREERTOS_MCPP_QUEUE_HPP
 
 #include "freertos/tick_timer.hpp"
 #include <type_traits>
@@ -9,10 +9,16 @@ struct QueueDefinition;
 
 namespace freertos
 {
-/// @brief  An abstract base class for all queues and derivatives.
+/// @brief  The common base class of all queues and derivatives; it can only be used through them.
 class queue : protected ::StaticQueue_t
 {
   public:
+    // kernel objects are neither copyable nor movable
+    queue(const queue&) = delete;
+    queue& operator=(const queue&) = delete;
+    queue(queue&&) = delete;
+    queue& operator=(queue&&) = delete;
+
     using size_type = ::UBaseType_t;
 
     /// @brief  The current occupied size of the queue.
@@ -39,11 +45,11 @@ class queue : protected ::StaticQueue_t
     /// @remark Thread context callable
     void reset();
 
+  protected:
     /// @brief  Destroys the queue, including freeing its dynamically allocated memory.
     /// @remark Thread context callable
     ~queue();
 
-  protected:
     inline ::QueueDefinition* handle() const
     {
         return reinterpret_cast<::QueueDefinition*>(const_cast<queue*>(this));
@@ -58,20 +64,12 @@ class queue : protected ::StaticQueue_t
     // empty constructor is used by semaphores, since the underlying API create calls differ
     queue() {}
 
-    // used to create shallow_copy_queue
+    // used to create message_queue
     queue(size_type size, size_type elem_size, unsigned char* elem_buffer);
-
-  private:
-    // non-copyable
-    queue(const queue&) = delete;
-    queue& operator=(const queue&) = delete;
-    // non-movable
-    queue(const queue&&) = delete;
-    queue& operator=(const queue&&) = delete;
 };
 
 template <typename T>
-class ishallow_copy_queue : public queue
+class imessage_queue : public queue
 {
   public:
     using value_type = T;
@@ -126,14 +124,15 @@ class ishallow_copy_queue : public queue
     }
 
   protected:
-    ishallow_copy_queue(size_type size, size_type elem_size, unsigned char* elem_buffer)
+    imessage_queue(size_type size, size_type elem_size, unsigned char* elem_buffer)
         : queue(size, elem_size, elem_buffer)
     {}
 };
 
-/// @brief  A thread/ISR-safe queue that stores shallow copies (via memcpy) of pushed elements.
+/// @brief  A thread/ISR-safe queue of messages: it stores bytewise copies (via memcpy)
+///         of the pushed elements, which therefore must be trivially copyable.
 template <typename T, const queue::size_type MAX_SIZE>
-class shallow_copy_queue : public ishallow_copy_queue<T>
+class message_queue : public imessage_queue<T>
 {
   public:
     using value_type = T;
@@ -153,14 +152,20 @@ class shallow_copy_queue : public ishallow_copy_queue<T>
         queue::replace(reinterpret_cast<void*>(const_cast<value_type*>(&value)));
     }
 
-    /// @brief  Constructs a shallow-copy queue statically.
-    shallow_copy_queue()
-        : ishallow_copy_queue<value_type>(max_size(), sizeof(value_type), elem_buffer_)
-    {}
+    /// @brief  Constructs a message queue statically.
+    message_queue() : imessage_queue<value_type>(max_size(), sizeof(value_type), elem_buffer_) {}
 
   private:
     unsigned char elem_buffer_[max_size() * sizeof(value_type)];
 };
+
+/// @deprecated Renamed to @ref imessage_queue.
+template <typename T>
+using ishallow_copy_queue [[deprecated("renamed to imessage_queue")]] = imessage_queue<T>;
+
+/// @deprecated Renamed to @ref message_queue.
+template <typename T, const queue::size_type MAX_SIZE>
+using shallow_copy_queue [[deprecated("renamed to message_queue")]] = message_queue<T, MAX_SIZE>;
 } // namespace freertos
 
-#endif // __FREERTOS_QUEUE_HPP_
+#endif // FREERTOS_MCPP_QUEUE_HPP
