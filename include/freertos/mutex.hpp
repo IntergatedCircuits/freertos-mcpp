@@ -86,7 +86,7 @@ class recursive_mutex : protected semaphore
     template <class Rep, class Period>
     inline bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return recursive_take(std::chrono::duration_cast<tick_timer::duration>(rel_time));
+        return recursive_take(detail::to_tick_duration(rel_time));
     }
 
     /// @brief  Tries to lock the mutex until the given deadline.

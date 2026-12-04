@@ -11,6 +11,25 @@ namespace freertos
 
 using pend_function_2 = void (*)(void*, std::uint32_t);
 
+namespace detail
+{
+/// @brief  Pending call entry point that calls a member function on the object
+///         passed as the first argument, with the second argument.
+template <class T, typename A, void (T::*F)(A)>
+void pend_member_entry_1(void* obj, std::uint32_t arg)
+{
+    (static_cast<T*>(obj)->*F)(bit_cast<A>(arg));
+}
+
+/// @brief  Pending call entry point that calls a member function on the object
+///         passed as the first argument.
+template <class T, void (T::*F)()>
+void pend_member_entry_0(void* obj, std::uint32_t)
+{
+    (static_cast<T*>(obj)->*F)();
+}
+} // namespace detail
+
 /// @brief  Schedules a single function call to be executed in the timer service thread.
 /// @param  func:      the function to execute in the timer service thread context
 /// @param  arg1:      opaque parameter to pass to the function
@@ -21,8 +40,7 @@ bool pend_call(pend_function_2 func, void* arg1, std::uint32_t arg2,
                tick_timer::duration waittime = tick_timer::duration(0));
 
 template <typename T1, typename T2>
-inline typename std::enable_if<sizeof(T1) == sizeof(void*) &&
-                                   sizeof(T2) == sizeof(std::uint32_t),
+inline typename std::enable_if<sizeof(T1) == sizeof(void*) && sizeof(T2) == sizeof(std::uint32_t),
                                bool>::type
 pend_call(void (*func)(T1, T2), T1 arg1, T2 arg2,
           tick_timer::duration waittime = tick_timer::duration(0))
@@ -34,16 +52,24 @@ pend_call(void (*func)(T1, T2), T1 arg1, T2 arg2,
                        bit_cast<std::uint32_t>(arg2), waittime);
 }
 
-template <typename T1, typename T2>
-inline typename std::enable_if<sizeof(T2) == sizeof(std::uint32_t), bool>::type
-pend_call(T1& obj, void (T1::*member_func)(T2), T2 arg2,
+/// @brief  Schedules a single member function call to be executed in the timer service thread.
+/// @param  obj:       the object whose member function is called
+/// @param  (unnamed): the member function, e.g. @c member<&T::f> (C++17) or
+///                    @c member_function<decltype(&T::f), &T::f>{} (C++14)
+/// @param  arg:       parameter to pass to the member function
+/// @param  waittime:  duration to wait for the timer queue to accept this request
+/// @return true if the request is accepted, false if the timer queue is full
+template <class T, typename A, void (T::*F)(A)>
+inline typename std::enable_if<sizeof(A) == sizeof(std::uint32_t), bool>::type
+pend_call(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(A), F>,
+          typename detail::non_deduced<A>::type arg,
           tick_timer::duration waittime = tick_timer::duration(0))
 {
     const auto pend_caller =
         static_cast<bool (*)(pend_function_2, void*, std::uint32_t, tick_timer::duration)>(
             &pend_call);
-    return pend_caller(bit_cast<pend_function_2>(member_func), static_cast<void*>(&obj),
-                       bit_cast<std::uint32_t>(arg2), waittime);
+    return pend_caller(&detail::pend_member_entry_1<T, A, F>, static_cast<void*>(&obj),
+                       bit_cast<std::uint32_t>(arg), waittime);
 }
 
 using pend_function_1 = void (*)(std::uint32_t);
@@ -58,24 +84,27 @@ bool pend_call(pend_function_1 func, std::uint32_t arg1,
 
 template <typename T1>
 inline typename std::enable_if<sizeof(T1) == sizeof(std::uint32_t), bool>::type
-pend_call(void (*func)(T1), T1 arg1,
-          tick_timer::duration waittime = tick_timer::duration(0))
+pend_call(void (*func)(T1), T1 arg1, tick_timer::duration waittime = tick_timer::duration(0))
 {
     const auto pend_caller =
         static_cast<bool (*)(pend_function_1, std::uint32_t, tick_timer::duration)>(&pend_call);
-    return pend_caller(bit_cast<pend_function_1>(func), bit_cast<std::uint32_t>(arg1),
-                       waittime);
+    return pend_caller(bit_cast<pend_function_1>(func), bit_cast<std::uint32_t>(arg1), waittime);
 }
 
-template <typename T1>
-inline typename std::enable_if<(sizeof(T1*) == sizeof(std::uint32_t)), bool>::type
-pend_call(T1& obj, void (T1::*member_func)(),
-          tick_timer::duration waittime = tick_timer::duration(0))
+/// @brief  Schedules a single member function call to be executed in the timer service thread.
+/// @param  obj:       the object whose member function is called
+/// @param  (unnamed): the member function, e.g. @c member<&T::f> (C++17) or
+///                    @c member_function<decltype(&T::f), &T::f>{} (C++14)
+/// @param  waittime:  duration to wait for the timer queue to accept this request
+/// @return true if the request is accepted, false if the timer queue is full
+template <class T, void (T::*F)()>
+inline bool pend_call(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
+                      tick_timer::duration waittime = tick_timer::duration(0))
 {
     const auto pend_caller =
-        static_cast<bool (*)(pend_function_1, std::uint32_t, tick_timer::duration)>(&pend_call);
-    return pend_caller(bit_cast<pend_function_1>(member_func),
-                       static_cast<std::uintptr_t>(&obj), waittime);
+        static_cast<bool (*)(pend_function_2, void*, std::uint32_t, tick_timer::duration)>(
+            &pend_call);
+    return pend_caller(&detail::pend_member_entry_0<T, F>, static_cast<void*>(&obj), 0, waittime);
 }
 
 using pend_function_0 = void (*)();

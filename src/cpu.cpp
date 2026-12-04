@@ -10,19 +10,36 @@
 
 namespace freertos
 {
+#if ESP_PLATFORM
+
+void cpu::critical_section::lock()
+{
+    // works in both thread and ISR context, and nests
+    portENTER_CRITICAL_SAFE(&lock_);
+}
+
+void cpu::critical_section::unlock()
+{
+    portEXIT_CRITICAL_SAFE(&lock_);
+}
+
+#else
+
 void cpu::critical_section::lock()
 {
     if (!this_cpu::is_in_isr())
     {
-#if ESP_PLATFORM
-        taskENTER_CRITICAL(&restore_lock_);
-#else
+        // nesting is counted by the kernel
         taskENTER_CRITICAL();
-#endif
     }
     else
     {
-        restore_var() = std::uintptr_t(taskENTER_CRITICAL_FROM_ISR());
+        const auto restore = std::uintptr_t(taskENTER_CRITICAL_FROM_ISR());
+        // interrupts are masked from here, so the members can't be accessed concurrently
+        if (isr_depth_++ == 0)
+        {
+            restore_ = restore;
+        }
     }
 }
 
@@ -30,17 +47,19 @@ void cpu::critical_section::unlock()
 {
     if (!this_cpu::is_in_isr())
     {
-#if ESP_PLATFORM
-        taskEXIT_CRITICAL(&restore_lock_);
-#else
         taskEXIT_CRITICAL();
-#endif
     }
     else
     {
-        taskEXIT_CRITICAL_FROM_ISR(restore_var());
+        configASSERT(isr_depth_ > 0);
+        if (--isr_depth_ == 0)
+        {
+            taskEXIT_CRITICAL_FROM_ISR(restore_);
+        }
     }
 }
+
+#endif // ESP_PLATFORM
 
 bool this_cpu::is_in_isr()
 {

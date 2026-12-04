@@ -14,7 +14,7 @@ while simplifying its use by a new API that closely follows the C++ standard cla
 
 ## Compatibility
 
-* C++11 and above
+* C++14 and above
 * [ESP-IDF][ESP-IDF] platform supported (simply add it to `EXTRA_COMPONENT_DIRS`, or submodule it into `{project}/components`)
 * [MCUXpresso SDK][MCUXpresso] supported (as a west module, drop-in, see [mcux/Kconfig](./mcux/Kconfig))
 
@@ -44,10 +44,50 @@ see below:
 
 In addition to the C++ wrappers, there are helper files located in `src/helpers` for some common use-cases:
 
-1. `tasks_static.c` is required as source to support static allocation of kernel objects
+1. `tasks_static.c` provides the idle and timer task memory that static allocation requires;
+   on FreeRTOS V11 and later, prefer `#define configKERNEL_PROVIDED_STATIC_MEMORY 1` instead
+   (the helper compiles to nothing when that option is set)
 2. `runtime_stats_timer.c` is a zero-cost runtime statistics timer for Cortex Mx architectures
 3. `malloc_free.c` and `new_delete_ops.cpp` redirect heap allocation to FreeRTOS's heap management
 
+
+## Usage notes
+
+Member functions are bound at compile time with the `freertos::member_function` tag,
+both for thread entry points and for `pend_call`:
+
+```C++
+struct worker
+{
+    void run();
+    void on_event(std::uint32_t event);
+};
+worker w;
+
+// C++17 and above
+freertos::static_thread<1024> t(w, freertos::member<&worker::run>);
+freertos::pend_call(w, freertos::member<&worker::on_event>, 42);
+
+// C++14
+freertos::static_thread<1024> t14(w, freertos::member_function<decltype(&worker::run), &worker::run>{});
+```
+
+## Testing
+
+The host tests build the library against the FreeRTOS POSIX port, for each configuration in
+[tests/host/configs](./tests/host/configs) and each supported C++ standard.
+They check that every public header compiles on its own, and that every public class,
+method and template overload compiles and links ([tests/compile](./tests/compile)),
+with `-Wall -Wextra -Werror`. The [Unity](https://github.com/ThrowTheSwitch/Unity) test suite
+in [tests/common](./tests/common) then runs on the scheduler, with interrupt context emulated
+by a top priority thread.
+
+```sh
+# add -DFREERTOS_KERNEL_PATH=<path> and -DUNITY_PATH=<path> to use local copies
+cmake -S tests -B build/tests -G Ninja
+cmake --build build/tests
+ctest --test-dir build/tests
+```
 
 [FreeRTOS]: https://www.freertos.org/
 [FreeRTOS-Kernel]: https://github.com/FreeRTOS/FreeRTOS-Kernel

@@ -6,13 +6,22 @@
 #include "FreeRTOS.h"
 #include "task.h"
 
-#if ( configSUPPORT_STATIC_ALLOCATION == 1 )
+/* FreeRTOS V11 changed the stack size parameter type of the application memory callbacks. */
+#if ( tskKERNEL_VERSION_MAJOR >= 11 )
+typedef configSTACK_DEPTH_TYPE freertos_mcpp_stack_depth_t;
+#else
+typedef uint32_t freertos_mcpp_stack_depth_t;
+#endif
+
+/* FreeRTOS V11 can provide these definitions itself, with configKERNEL_PROVIDED_STATIC_MEMORY. */
+#if ( configSUPPORT_STATIC_ALLOCATION == 1 ) && \
+    !( defined( configKERNEL_PROVIDED_STATIC_MEMORY ) && ( configKERNEL_PROVIDED_STATIC_MEMORY == 1 ) )
 /* configSUPPORT_STATIC_ALLOCATION is set to 1, so the application must provide an
  implementation of vApplicationGetIdleTaskMemory() to provide the memory that is
  used by the Idle task. */
 void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
         StackType_t **ppxIdleTaskStackBuffer,
-        uint32_t *pulIdleTaskStackSize)
+        freertos_mcpp_stack_depth_t *pulIdleTaskStackSize)
 {
     /* If the buffers to be provided to the Idle task are declared inside this
      function then they must be declared static - otherwise they will be allocated on
@@ -42,7 +51,7 @@ void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
  to provide the memory that is used by the Timer service task. */
 void vApplicationGetTimerTaskMemory(StaticTask_t **ppxTimerTaskTCBBuffer,
         StackType_t **ppxTimerTaskStackBuffer,
-        uint32_t *pulTimerTaskStackSize)
+        freertos_mcpp_stack_depth_t *pulTimerTaskStackSize)
 {
     /* If the buffers to be provided to the Timer task are declared inside this
      function then they must be declared static - otherwise they will be allocated on
@@ -67,4 +76,4 @@ void vApplicationGetTimerTaskMemory(StaticTask_t **ppxTimerTaskTCBBuffer,
 }
 #endif /* ( configUSE_TIMERS == 1 ) */
 
-#endif /* ( configSUPPORT_STATIC_ALLOCATION == 1 ) */
+#endif /* ( configSUPPORT_STATIC_ALLOCATION == 1 ) && !configKERNEL_PROVIDED_STATIC_MEMORY */

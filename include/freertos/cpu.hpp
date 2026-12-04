@@ -22,20 +22,17 @@ class cpu
         ///         to preempt the current execution context.
         void unlock();
 
-        constexpr critical_section()
-        {
-#if ESP_PLATFORM
-            spinlock_initialize(&restore_lock_);
-#endif
-        }
+        constexpr critical_section() {}
 
       private:
 #if ESP_PLATFORM
-        spinlock_t restore_lock_;
-        auto& restore_var() { return restore_lock_.count; }
+        // excludes the other core(s) too, and counts nesting by itself
+        spinlock_t lock_ = portMUX_INITIALIZER_UNLOCKED;
 #else
+        // the interrupt mask to restore when the outermost ISR lock is released
         std::uintptr_t restore_{};
-        auto& restore_var() { return restore_; }
+        // the ISR lock nesting depth, as interrupt masking doesn't nest by itself
+        std::uintptr_t isr_depth_{};
 #endif
     };
 };

@@ -17,7 +17,7 @@ void mutex::unlock()
     configASSERT(!this_cpu::is_in_isr());
 
     // the same thread must unlock the mutex that has locked it
-    configASSERT(get_locking_thread()->get_id() == this_thread::get_id());
+    configASSERT(get_locking_thread() == thread::get_current());
 
     semaphore::release();
 }
@@ -27,7 +27,9 @@ mutex::mutex()
     // construction not allowed in ISR
     configASSERT(!this_cpu::is_in_isr());
 
-    xSemaphoreCreateMutexStatic(this);
+    auto created = xSemaphoreCreateMutexStatic(this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 #if (configUSE_RECURSIVE_MUTEXES == 1)
@@ -37,7 +39,7 @@ void recursive_mutex::unlock()
     configASSERT(!this_cpu::is_in_isr());
 
     // the same thread must unlock the mutex that has locked it
-    configASSERT(get_locking_thread()->get_id() == this_thread::get_id());
+    configASSERT(get_locking_thread() == thread::get_current());
 
     xSemaphoreGiveRecursive(handle());
 }
@@ -54,7 +56,9 @@ recursive_mutex::recursive_mutex()
     // construction not allowed in ISR
     configASSERT(!this_cpu::is_in_isr());
 
-    xSemaphoreCreateRecursiveMutexStatic(this);
+    auto created = xSemaphoreCreateRecursiveMutexStatic(this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 #endif // (configUSE_RECURSIVE_MUTEXES == 1)

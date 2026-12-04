@@ -1,0 +1,20 @@
+name: host
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S tests -B build/tests
+
+      - name: Build
+        run: cmake --build build/tests --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build/tests --output-on-failure

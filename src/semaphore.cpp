@@ -92,7 +92,9 @@ semaphore::semaphore(count_type max, count_type desired)
     // construction not allowed in ISR
     configASSERT(!this_cpu::is_in_isr());
 
-    (void)xSemaphoreCreateCountingStatic(max, desired, this);
+    auto created = xSemaphoreCreateCountingStatic(max, desired, this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 #endif // (configUSE_COUNTING_SEMAPHORES == 1)
@@ -102,8 +104,10 @@ binary_semaphore::binary_semaphore(count_type desired)
     // construction not allowed in ISR
     configASSERT(!this_cpu::is_in_isr());
 
-    (void)xSemaphoreCreateBinaryStatic(this);
-    give(desired);
+    auto created = xSemaphoreCreateBinaryStatic(this);
+    configASSERT(created != nullptr);
+    (void)created;
+    (void)give(desired);
 }
 
 } // namespace freertos

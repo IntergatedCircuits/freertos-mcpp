@@ -34,7 +34,7 @@ bool queue::full() const
 {
     if (!this_cpu::is_in_isr())
     {
-        return uxQueueMessagesWaiting(handle()) == 0;
+        return uxQueueSpacesAvailable(handle()) == 0;
     }
     else
     {
@@ -46,7 +46,7 @@ bool queue::empty() const
 {
     if (!this_cpu::is_in_isr())
     {
-        return uxQueueSpacesAvailable(handle()) == 0;
+        return uxQueueMessagesWaiting(handle()) == 0;
     }
     else
     {
@@ -141,6 +141,9 @@ bool queue::peek_front(void* data, tick_timer::duration waittime) const
     }
     else
     {
+        // cannot wait in ISR
+        configASSERT(to_ticks(waittime) == 0);
+
         return xQueuePeekFromISR(handle(), data);
     }
 }
@@ -168,7 +171,9 @@ queue::queue(size_type size, size_type elem_size, unsigned char* elem_buffer)
     // construction not allowed in ISR
     configASSERT(!this_cpu::is_in_isr());
 
-    (void)xQueueCreateStatic(size, elem_size, elem_buffer, this);
+    auto created = xQueueCreateStatic(size, elem_size, elem_buffer, this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 #if 0 && (configSUPPORT_DYNAMIC_ALLOCATION == 1)

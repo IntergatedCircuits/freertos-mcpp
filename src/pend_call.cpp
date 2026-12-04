@@ -40,7 +40,7 @@ bool pend_call(pend_function_1 func, std::uint32_t arg1, tick_timer::duration wa
     return pend_call(&pend_redirect_1, reinterpret_cast<void*>(func), arg1, waittime);
 }
 
-static void pend_redirect_0(void* arg1, std::uint32_t arg2)
+static void pend_redirect_0(void* arg1, std::uint32_t)
 {
     auto func = reinterpret_cast<pend_function_0>(arg1);
     func();

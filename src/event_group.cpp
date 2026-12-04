@@ -15,7 +15,9 @@ namespace freertos
 event_group::event_group()
 {
     configASSERT(!this_cpu::is_in_isr());
-    xEventGroupCreateStatic(this);
+    auto created = xEventGroupCreateStatic(this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 event_group::~event_group()
@@ -36,43 +38,52 @@ events event_group::get() const
     }
 }
 
-void event_group::set(events flags)
+bool event_group::set(events flags)
 {
     if (!this_cpu::is_in_isr())
     {
         (void)xEventGroupSetBits(handle(), flags);
+        return true;
     }
     else
     {
 #if (configUSE_TIMERS == 1)
 
+        // deferred to the timer service thread, fails if its queue is full
         BaseType_t needs_yield = false;
-        (void)xEventGroupSetBitsFromISR(handle(), flags, &needs_yield);
+        bool success = xEventGroupSetBitsFromISR(handle(), flags, &needs_yield);
         portYIELD_FROM_ISR(needs_yield);
+        return success;
 
 #else
 
+        // ISR use requires the timer service thread (configUSE_TIMERS)
         configASSERT(false);
+        return false;
 
 #endif // (configUSE_TIMERS == 1)
     }
 }
 
-void event_group::clear(events flags)
+bool event_group::clear(events flags)
 {
     if (!this_cpu::is_in_isr())
     {
         (void)xEventGroupClearBits(handle(), flags);
+        return true;
     }
     else
     {
 #if (configUSE_TIMERS == 1)
 
-        (void)xEventGroupClearBitsFromISR(handle(), flags);
+        // deferred to the timer service thread, fails if its queue is full
+        return xEventGroupClearBitsFromISR(handle(), flags);
 
 #else
 
+        // ISR use requires the timer service thread (configUSE_TIMERS)
         configASSERT(false);
+        return false;
 
 #endif // (configUSE_TIMERS == 1)
     }
@@ -82,8 +93,15 @@ events event_group::wait(events flags, const tick_timer::duration& rel_time, boo
                          bool match_all)
 {
     configASSERT(!this_cpu::is_in_isr());
-    events setflags{xEventGroupWaitBits(handle(), flags, exclusive, match_all, to_ticks(rel_time))};
+    const events setflags{
+        xEventGroupWaitBits(handle(), flags, exclusive, match_all, to_ticks(rel_time))};
     // only return the flags that are relevant to the wait operation
-    return flags & setflags;
+    const events matched = flags & setflags;
+    // on timeout, the currently set flags are returned, which may be a partial match
+    if (match_all && (matched != flags))
+    {
+        return events::timeout();
+    }
+    return matched;
 }
 } // namespace freertos

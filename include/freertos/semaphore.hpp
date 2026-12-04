@@ -32,7 +32,7 @@ class semaphore : protected queue
     template <class Rep, class Period>
     inline bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return take(std::chrono::duration_cast<tick_timer::duration>(rel_time));
+        return take(detail::to_tick_duration(rel_time));
     }
 
     /// @brief  Tries to take the semaphore until the given deadline.

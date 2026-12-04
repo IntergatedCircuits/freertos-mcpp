@@ -2,7 +2,9 @@
 #ifndef __FREERTOS_CONDITION_VARIABLE_HPP_
 #define __FREERTOS_CONDITION_VARIABLE_HPP_
 
+#include "freertos/cpu.hpp"
 #include "freertos/mutex.hpp"
+#include "freertos/semaphore.hpp"
 
 namespace freertos
 {
@@ -19,11 +21,12 @@ class condition_variable_any
     /// @remark Thread context callable
     ~condition_variable_any();
 
-    /// @brief  Unblocks the highest priority waiting thread (if any thread is waiting).
+    /// @brief  Unblocks the highest priority waiting thread (if any thread is waiting);
+    ///         the longest waiting one among threads of equal priority.
     /// @remark Thread and ISR context callable
     void notify_one();
 
-    /// @brief  Unblocks all waiting threads.
+    /// @brief  Unblocks all threads that are waiting at the time of the call.
     /// @remark Thread and ISR context callable
     void notify_all();
 
@@ -63,17 +66,16 @@ class condition_variable_any
     template <class Lock, class Rep, class Period>
     cv_status wait_for(Lock& lock, const std::chrono::duration<Rep, Period>& rel_time)
     {
-        pre_wait();
+        waiter w;
+        enqueue(w);
 
         lock.unlock();
 
-        waiter_count_t rx_waiters;
-        bool success =
-            do_wait(std::chrono::duration_cast<tick_timer::duration>(rel_time), &rx_waiters);
+        const bool notified = block(w, detail::to_tick_duration(rel_time));
 
         lock.lock();
 
-        return post_wait(success, rx_waiters);
+        return notified ? cv_status::no_timeout : cv_status::timeout;
     }
 
     /// @brief  Atomically unlocks @ref lock, and blocks the thread
@@ -123,24 +125,35 @@ class condition_variable_any
     template <class Lock, class Rep, class Period, class Pred>
     bool wait_for(Lock& lock, const std::chrono::duration<Rep, Period>& rel_time, Pred pred)
     {
+        if (detail::to_tick_duration(rel_time) == infinity)
+        {
+            // the deadline can't be represented
+            wait(lock, std::move(pred));
+            return true;
+        }
         return wait_until(lock, tick_timer::now() + rel_time, std::move(pred));
     }
 
   private:
-    using waiter_count_t = ::UBaseType_t;
+    /// @brief  A thread waiting on the condition variable, allocated on its stack.
+    struct waiter
+    {
+        waiter* next = nullptr;
+        ::UBaseType_t priority = 0;
+        bool notified = false;
+        binary_semaphore signal{};
+    };
 
-    shallow_copy_queue<waiter_count_t, 1> queue_;
-    waiter_count_t waiters_;
+    cpu::critical_section lock_{};
+    waiter* head_ = nullptr;
 
     // non-copyable
     condition_variable_any(const condition_variable_any&) = delete;
     condition_variable_any& operator=(const condition_variable_any&) = delete;
 
-    void notify(waiter_count_t waiters);
-
-    void pre_wait();
-    bool do_wait(const tick_timer::duration& rel_time, waiter_count_t* rx_waiters);
-    cv_status post_wait(bool wait_success, waiter_count_t rx_waiters);
+    void enqueue(waiter& w);
+    bool block(waiter& w, tick_timer::duration rel_time);
+    waiter* dequeue_locked();
 };
 } // namespace freertos
 

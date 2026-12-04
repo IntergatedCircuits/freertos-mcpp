@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MIT
 #include "freertos/timed_service.hpp"
 #include "freertos/cpu.hpp"
+#include "freertos/pend_call.hpp"
+#include "freertos/semaphore.hpp"
 #include "freertos/thread.hpp"
 #if ESP_PLATFORM
+#include <freertos/task.h>
 #include <freertos/timers.h>
 #else
+#include <task.h>
 #include <timers.h>
 #endif
 
@@ -12,18 +16,48 @@ namespace freertos
 {
 #if (configUSE_TIMERS == 1)
 
+static void release_semaphore(void* semaphore, std::uint32_t)
+{
+    static_cast<binary_semaphore*>(semaphore)->release();
+}
+
 timed_service::~timed_service()
 {
     configASSERT(!this_cpu::is_in_isr());
-    xTimerDelete(handle(), to_ticks(infinity));
+
+    if (xTaskGetSchedulerState() != taskSCHEDULER_RUNNING)
+    {
+        // the command is processed when the scheduler starts
+        (void)xTimerDelete(handle(), 0);
+    }
+    else if (thread::get_current() == get_service_thread())
+    {
+        // in a timer callback: the delete is processed right after the callback returns,
+        // and waiting for the service thread's own queue would deadlock
+        bool success = xTimerDelete(handle(), 0);
+        configASSERT(success);
+        (void)success;
+    }
+    else
+    {
+        (void)xTimerDelete(handle(), to_ticks(infinity));
+
+        // the timer commands are processed in order, so once this call is executed,
+        // the timer is deleted, and the object's memory may be reused
+        binary_semaphore deleted;
+        (void)pend_call(&release_semaphore, &deleted, 0, infinity);
+        deleted.acquire();
+    }
 }
 
 timed_service::timed_service(function func, void* arg, tick_timer::duration period, bool periodic,
                              const char* name)
 {
     configASSERT(!this_cpu::is_in_isr());
-    xTimerCreateStatic(DEFAULT_NAME, to_ticks(period), periodic, arg,
-                       reinterpret_cast<TimerCallbackFunction_t>(func), this);
+    auto created = xTimerCreateStatic(name, to_ticks(period), periodic, arg,
+                                      reinterpret_cast<TimerCallbackFunction_t>(func), this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 const char* timed_service::get_name() const

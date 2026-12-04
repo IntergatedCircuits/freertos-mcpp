@@ -14,9 +14,16 @@ namespace detail
 {
 constexpr ::UBaseType_t TOP_PRIORITY = configMAX_PRIORITIES - 1;
 constexpr uint32_t MIN_STACK_SIZE = configMINIMAL_STACK_SIZE;
+
+/// @brief  Thread entry point that calls a member function on the object passed as parameter.
+template <class T, void (T::*F)()>
+void thread_member_entry(void* obj)
+{
+    (static_cast<T*>(obj)->*F)();
+}
 } // namespace detail
 
-class event_group;
+class binary_semaphore;
 
 using notify_value = std::uint32_t;
 
@@ -36,6 +43,11 @@ using notify_value = std::uint32_t;
 /// that the thread function never returns. For this use-case a @ref static_thread
 /// is recommended.
 ///
+/// A @ref static_thread may also end by itself (by @ref this_thread::terminate),
+/// and its object destroyed later: the destructor then doesn't delete it again.
+/// However, the kernel keeps using the object's memory until the idle task has
+/// cleaned up the ended thread, so the object must not be destroyed before that.
+///
 /// If internally controlled termination is desired, then the thread must be
 /// dynamically allocated, so the working memory is freed as a result of the
 /// thread's termination. In this case no smart pointer mechanism should be
@@ -50,15 +62,7 @@ class thread : private ::StaticTask_t
 
     using function = ::TaskFunction_t;
 
-#if (configUSE_TRACE_FACILITY == 1)
-
-    using id = ::UBaseType_t;
-
-#else
-
     using id = std::uintptr_t;
-
-#endif // (configUSE_TRACE_FACILITY == 1)
 
     /// @brief  Number of concurrent threads supported.
     /// @return Fixed to 0 since FreeRTOS doesn't have such limitation by design,
@@ -74,13 +78,15 @@ class thread : private ::StaticTask_t
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
 
   private:
-    condition_flags* get_exit_condition() const;
-    void set_exit_condition(condition_flags* cond);
+    binary_semaphore* get_exit_condition() const;
+    void set_exit_condition(binary_semaphore* cond);
 
   public:
     /// @brief  Waits for the thread to finish execution.
-    /// @note   May only be called when the thread is joinable, and not from the owned thread's
-    /// context
+    ///         Returns immediately if the thread has already finished.
+    /// @note   Only one thread may join a thread, and not from the joined thread's context.
+    ///         A dynamically allocated thread's object is freed when it finishes,
+    ///         so it may only be joined while it is guaranteed to be running.
     void join();
 
     /// @brief  Checks if the thread is joinable (potentially executing).
@@ -103,7 +109,8 @@ class thread : private ::StaticTask_t
     void resume();
 
     /// @brief  Provides a unique identifier of the thread.
-    /// @return The thread's unique identifier (0 is reserved as invalid)
+    /// @return The thread's unique identifier (0 is reserved as invalid),
+    ///         which is valid while the thread exists
     /// @remark Thread and ISR context callable
     id get_id() const;
 
@@ -120,6 +127,7 @@ class thread : private ::StaticTask_t
         ready,
         suspended,
         terminated,
+        blocked, ///< waiting for an event or a timeout
     };
 
     /// @brief  Reads the current state of the thread.
@@ -166,8 +174,8 @@ class thread : private ::StaticTask_t
 
     /// @brief  Empty delete operator, since the destructor does the memory freeing
     ///         if the object was dynamically allocated
-    void operator delete(void* p) {}
-    void operator delete[](void* p) {}
+    void operator delete(void*) {}
+    void operator delete[](void*) {}
 
 #if (configUSE_TASK_NOTIFICATIONS == 1)
 
@@ -287,8 +295,8 @@ static typename std::enable_if<(sizeof(T) == sizeof(std::uintptr_t)), thread*>::
 make_thread(void (*func)(T), T arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
             thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
-    return make_thread(reinterpret_cast<thread::function>(func), bit_cast<void*>(arg), stacksize,
-                       prio, name);
+    return make_thread(bit_cast<thread::function>(func), bit_cast<void*>(arg), stacksize, prio,
+                       name);
 }
 
 template <typename T>
@@ -309,13 +317,22 @@ thread* make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT
                        stacksize, prio, name);
 }
 
-template <class T>
-thread* make_thread(T& obj, void (T::*member_func)(), size_t stacksize = thread::DEFAULT_STACK_SIZE,
+/// @brief  Creates a new thread that executes a member function of an object.
+/// @param  obj:       the object whose member function the thread executes
+/// @param  (unnamed): the member function, e.g. @c member<&T::run> (C++17) or
+///                    @c member_function<decltype(&T::run), &T::run>{} (C++14)
+/// @param  stacksize: size of the thread's stack in bytes
+/// @param  prio:      thread priority level
+/// @param  name:      short label for identifying the thread
+/// @return pointer to the newly created thread, or nullptr if allocation failed
+template <class T, void (T::*F)()>
+thread* make_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
+                    size_t stacksize = thread::DEFAULT_STACK_SIZE,
                     thread::priority prio = thread::priority(),
                     const char* name = thread::DEFAULT_NAME)
 {
-    return make_thread(reinterpret_cast<thread::function>(member_func), static_cast<void*>(&obj),
-                       stacksize, prio, name);
+    return make_thread(&detail::thread_member_entry<T, F>, static_cast<void*>(&obj), stacksize,
+                       prio, name);
 }
 
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
@@ -343,7 +360,7 @@ class static_thread : public thread
     static_thread(
         typename std::enable_if<(sizeof(T) == sizeof(std::uintptr_t)), void (*)(T)>::type func,
         T arg, priority prio = priority(), const char* name = DEFAULT_NAME)
-        : static_thread(reinterpret_cast<function>(func), bit_cast<void*>(arg), prio, name)
+        : static_thread(bit_cast<function>(func), bit_cast<void*>(arg), prio, name)
     {}
 
     template <typename T>
@@ -355,14 +372,19 @@ class static_thread : public thread
     template <typename T>
     static_thread(void (*func)(T*), T& arg, priority prio = priority(),
                   const char* name = DEFAULT_NAME)
-        : static_thread(reinterpret_cast<function>(func), static_cast<void*>(arg), prio, name)
+        : static_thread(reinterpret_cast<function>(func), static_cast<void*>(&arg), prio, name)
     {}
 
-    template <class T>
-    static_thread(T& obj, void (T::*member_func)(), priority prio = priority(),
-                  const char* name = DEFAULT_NAME)
-        : static_thread(reinterpret_cast<function>(member_func), static_cast<void*>(&obj), prio,
-                        name)
+    /// @brief  Constructs a static thread that executes a member function of an object.
+    /// @param  obj:       the object whose member function the thread executes
+    /// @param  (unnamed): the member function, e.g. @c member<&T::run> (C++17) or
+    ///                    @c member_function<decltype(&T::run), &T::run>{} (C++14)
+    /// @param  prio:      thread priority level
+    /// @param  name:      short label for identifying the thread
+    template <class T, void (T::*F)()>
+    static_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
+                  priority prio = priority(), const char* name = DEFAULT_NAME)
+        : static_thread(&detail::thread_member_entry<T, F>, static_cast<void*>(&obj), prio, name)
     {}
 
   private:
@@ -389,7 +411,7 @@ inline void sleep_for(const std::chrono::duration<Rep, Period>& rel_time)
 {
     // workaround to prevent this function calling itself
     const auto ticks_sleep_for = static_cast<void (*)(tick_timer::duration)>(&sleep_for);
-    ticks_sleep_for(std::chrono::duration_cast<tick_timer::duration>(rel_time));
+    ticks_sleep_for(detail::to_tick_duration(rel_time));
 }
 
 /// @brief  Blocks the current thread's execution until the given deadline.
@@ -428,8 +450,8 @@ inline auto wait_notification_for(const std::chrono::duration<Rep, Period>& rel_
     const auto ticks_wait_notification_for =
         static_cast<bool (*)(const tick_timer::duration&, thread::notify_value*,
                              thread::notify_value, thread::notify_value)>(&wait_notification_for);
-    return ticks_wait_notification_for(std::chrono::duration_cast<tick_timer::duration>(rel_time),
-                                       value, clear_flags_before, clear_flags_after);
+    return ticks_wait_notification_for(detail::to_tick_duration(rel_time), value,
+                                       clear_flags_before, clear_flags_after);
 }
 
 template <class Clock, class Duration>
@@ -463,7 +485,7 @@ inline auto wait_signal_for(const std::chrono::duration<Rep, Period>& rel_time)
     // workaround to prevent this function calling itself
     const auto ticks_wait_signal_for =
         static_cast<bool (*)(const tick_timer::duration&)>(&wait_signal_for);
-    return ticks_wait_signal_for(std::chrono::duration_cast<tick_timer::duration>(rel_time));
+    return ticks_wait_signal_for(detail::to_tick_duration(rel_time));
 }
 
 template <class Clock, class Duration>
@@ -488,8 +510,7 @@ inline auto try_acquire_notification_for(const std::chrono::duration<Rep, Period
     const auto ticks_try_acquire_notification_for =
         static_cast<notify_value (*)(const tick_timer::duration&, bool)>(
             &try_acquire_notification_for);
-    return ticks_try_acquire_notification_for(
-        std::chrono::duration_cast<tick_timer::duration>(rel_time), acquire_single);
+    return ticks_try_acquire_notification_for(detail::to_tick_duration(rel_time), acquire_single);
 }
 
 template <class Clock, class Duration>
@@ -531,9 +552,8 @@ inline auto wait_notification_for(thread::notifier::index_type index,
         static_cast<bool (*)(thread::notifier::index_type, const tick_timer::duration&,
                              thread::notify_value*, thread::notify_value, thread::notify_value)>(
             &wait_notification_for);
-    return ticks_wait_notification_for(index,
-                                       std::chrono::duration_cast<tick_timer::duration>(rel_time),
-                                       value, clear_flags_before, clear_flags_after);
+    return ticks_wait_notification_for(index, detail::to_tick_duration(rel_time), value,
+                                       clear_flags_before, clear_flags_after);
 }
 
 template <class Clock, class Duration>
@@ -547,8 +567,7 @@ inline auto wait_notification_until(thread::notifier::index_type index,
                                  clear_flags_after);
 }
 
-inline void wait_notification(thread::notifier::index_type index,
-                              const tick_timer::duration& rel_time, thread::notify_value* value,
+inline void wait_notification(thread::notifier::index_type index, thread::notify_value* value,
                               thread::notify_value clear_flags_before = 0,
                               thread::notify_value clear_flags_after = 0)
 {
@@ -573,7 +592,7 @@ inline auto wait_signal_for(thread::notifier::index_type index,
     const auto ticks_wait_signal_for =
         static_cast<bool (*)(thread::notifier::index_type, const tick_timer::duration&)>(
             &wait_signal_for);
-    return ticks_wait_signal_for(index, std::chrono::duration_cast<tick_timer::duration>(rel_time));
+    return ticks_wait_signal_for(index, detail::to_tick_duration(rel_time));
 }
 
 template <class Clock, class Duration>
@@ -585,7 +604,7 @@ inline auto wait_signal_until(thread::notifier::index_type index,
 
 inline void wait_signal(thread::notifier::index_type index)
 {
-    return wait_signal_for(index, infinity);
+    wait_signal_for(index, infinity);
 }
 
 notify_value try_acquire_notification_for(thread::notifier::index_type index,
@@ -601,8 +620,8 @@ inline auto try_acquire_notification_for(thread::notifier::index_type index,
     const auto ticks_try_acquire_notification_for =
         static_cast<notify_value (*)(thread::notifier::index_type, const tick_timer::duration&,
                                      bool)>(&try_acquire_notification_for);
-    return ticks_try_acquire_notification_for(
-        index, std::chrono::duration_cast<tick_timer::duration>(rel_time), acquire_single);
+    return ticks_try_acquire_notification_for(index, detail::to_tick_duration(rel_time),
+                                              acquire_single);
 }
 
 template <class Clock, class Duration>

@@ -3,6 +3,7 @@
 #define __FREERTOS_QUEUE_HPP_
 
 #include "freertos/tick_timer.hpp"
+#include <type_traits>
 
 struct QueueDefinition;
 
@@ -75,6 +76,9 @@ class ishallow_copy_queue : public queue
   public:
     using value_type = T;
 
+    static_assert(std::is_trivially_copyable<value_type>::value,
+                  "the queue copies elements bytewise, so they must be trivially copyable");
+
     /// @brief  Size of the elements stored in the queue.
     static constexpr size_type elem_size() { return sizeof(value_type); }
 
@@ -98,15 +102,6 @@ class ishallow_copy_queue : public queue
     bool push_back(const value_type& value, tick_timer::duration waittime = tick_timer::duration(0))
     {
         return queue::push_back(reinterpret_cast<void*>(const_cast<value_type*>(&value)), waittime);
-    }
-
-    /// @brief  Replaces the current queue element value to a new one.
-    ///         This call is meant to be used by single length queues only.
-    /// @param  value: the new value to copy
-    /// @remark Thread and ISR context callable
-    void replace(const value_type& value)
-    {
-        queue::replace(reinterpret_cast<void*>(const_cast<value_type*>(&value)));
     }
 
     /// @brief  Copies the front value of the queue without consuming it.
@@ -146,6 +141,17 @@ class shallow_copy_queue : public ishallow_copy_queue<T>
 
     /// @brief  Maximum size of the queue.
     static constexpr size_type max_size() { return MAX_SIZE; }
+
+    /// @brief  Replaces the current queue element value to a new one,
+    ///         or pushes it if the queue is empty.
+    ///         Only available for single length queues (mailboxes).
+    /// @param  value: the new value to copy
+    /// @remark Thread and ISR context callable
+    template <const queue::size_type SIZE = MAX_SIZE>
+    typename std::enable_if<SIZE == 1>::type replace(const value_type& value)
+    {
+        queue::replace(reinterpret_cast<void*>(const_cast<value_type*>(&value)));
+    }
 
     /// @brief  Constructs a shallow-copy queue statically.
     shallow_copy_queue()

@@ -23,7 +23,7 @@ class events
     static constexpr events max()
     {
         // the highest byte is reserved for OS flags
-        return events((1 << ((sizeof(value_type) - 1) * 8)) - 1);
+        return events((value_type(1) << ((sizeof(value_type) - 1) * 8)) - 1);
     }
     static constexpr events min() { return events(); }
 
@@ -58,13 +58,21 @@ class event_group : private ::StaticEventGroup_t
 
     /// @brief  Sets the provided flags in the condition.
     /// @param  flags: the flags to activate
+    /// @return true if the flags are set, or in ISR context, if the request is queued;
+    ///         false if the timer service queue is full
+    /// @note   In ISR context, the operation is deferred to the timer service thread,
+    ///         so it takes effect asynchronously (requires configUSE_TIMERS).
     /// @remark Thread and ISR context callable
-    void set(events flags);
+    bool set(events flags);
 
     /// @brief  Removes the provided flags from the condition.
     /// @param  flags: the flags to deactivate
+    /// @return true if the flags are cleared, or in ISR context, if the request is queued;
+    ///         false if the timer service queue is full
+    /// @note   In ISR context, the operation is deferred to the timer service thread,
+    ///         so it takes effect asynchronously (requires configUSE_TIMERS).
     /// @remark Thread and ISR context callable
-    void clear(events flags);
+    bool clear(events flags);
 
     /// @brief  Blocks the current thread until any of the provided flags is raised.
     ///         When a flag unblocks the thread, it will be cleared.
@@ -75,7 +83,7 @@ class event_group : private ::StaticEventGroup_t
     template <class Rep, class Period>
     events wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return wait(flags, std::chrono::duration_cast<tick_timer::duration>(rel_time), true, false);
+        return wait(flags, detail::to_tick_duration(rel_time), true, false);
     }
 
     /// @brief  Blocks the current thread until any of the provided flags is raised.
@@ -99,7 +107,7 @@ class event_group : private ::StaticEventGroup_t
     template <class Rep, class Period>
     events wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return wait(flags, std::chrono::duration_cast<tick_timer::duration>(rel_time), true, true);
+        return wait(flags, detail::to_tick_duration(rel_time), true, true);
     }
 
     /// @brief  Blocks the current thread until all of the provided flags are raised.
@@ -123,8 +131,7 @@ class event_group : private ::StaticEventGroup_t
     template <class Rep, class Period>
     events shared_wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return wait(flags, std::chrono::duration_cast<tick_timer::duration>(rel_time), false,
-                    false);
+        return wait(flags, detail::to_tick_duration(rel_time), false, false);
     }
 
     /// @brief  Blocks the current thread until any of the provided flags is raised.
@@ -149,7 +156,7 @@ class event_group : private ::StaticEventGroup_t
     template <class Rep, class Period>
     events shared_wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
-        return wait(flags, std::chrono::duration_cast<tick_timer::duration>(rel_time), false, true);
+        return wait(flags, detail::to_tick_duration(rel_time), false, true);
     }
 
     /// @brief  Blocks the current thread until all of the provided flags are raised.

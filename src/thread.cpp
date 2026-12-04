@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "freertos/thread.hpp"
 #include "freertos/cpu.hpp"
-#include "freertos/event_group.hpp"
 #include "freertos/scheduler.hpp"
+#include "freertos/semaphore.hpp"
 #if ESP_PLATFORM
 #include <freertos/task.h>
 #else
 #include <task.h>
-#endif
-
-#if configTASK_RETURN_ADDRESS != vTaskExitHandler
-#error "Ensure that FreeRTOSConfig.h contains: #define configTASK_RETURN_ADDRESS vTaskExitHandler"
 #endif
 
 /// @brief  The thread's execution enters this function when the thread function returns.
@@ -21,10 +17,50 @@ extern "C" void vTaskExitHandler(void)
     t->~thread();
 }
 
+#ifdef configTASK_RETURN_ADDRESS
+namespace
+{
+constexpr bool same_function(void (*a)(void), void (*b)(void))
+{
+    return a == b;
+}
+} // namespace
+static_assert(same_function(&configTASK_RETURN_ADDRESS, &vTaskExitHandler),
+              "Ensure that FreeRTOSConfig.h contains: "
+              "#define configTASK_RETURN_ADDRESS vTaskExitHandler");
+#endif
+
 namespace freertos
 {
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+
+#if (configNUM_THREAD_LOCAL_STORAGE_POINTERS <= configTHREAD_EXIT_CONDITION_INDEX)
+#error "Thread exit condition storage must be allowed."
+#endif
+
+namespace
+{
+/// @brief  Serializes joining with exiting, on every core.
+cpu::critical_section exit_lock;
+
+/// @brief  The exit condition value that marks a thread that has finished.
+binary_semaphore* exited_marker()
+{
+    return reinterpret_cast<binary_semaphore*>(&exit_lock);
+}
+} // namespace
+
+#endif // configTHREAD_EXIT_CONDITION_INDEX
+
 thread::~thread()
 {
+    // a thread that has ended by itself (by returning or this_thread::terminate())
+    // is already deleted when its object is destroyed
+    if (eTaskGetState(handle()) == eDeleted)
+    {
+        return;
+    }
+
     signal_exit();
 
     vTaskDelete(handle());
@@ -34,15 +70,18 @@ void thread::signal_exit()
 {
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
 
-    cpu::critical_section cs;
-    const lock_guard<decltype(cs)> lock(cs);
-
-    auto cond = get_exit_condition();
-    // at task creation, this pointer is set to NULL
-    if (cond != nullptr)
+    binary_semaphore* cond;
     {
-        // if there is, signal it
-        cond->set(cflag::max());
+        const lock_guard<cpu::critical_section> lock(exit_lock);
+
+        // at task creation, this pointer is set to NULL
+        cond = get_exit_condition();
+        set_exit_condition(exited_marker());
+    }
+    if ((cond != nullptr) && (cond != exited_marker()))
+    {
+        // a thread is joining, signal it
+        cond->release();
     }
 
 #endif // configTHREAD_EXIT_CONDITION_INDEX
@@ -50,41 +89,44 @@ void thread::signal_exit()
 
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
 
-#if (configNUM_THREAD_LOCAL_STORAGE_POINTERS <= configTHREAD_EXIT_CONDITION_INDEX)
-#error "Thread exit condition storage must be allowed."
-#endif
-
-condition_flags* thread::get_exit_condition() const
+binary_semaphore* thread::get_exit_condition() const
 {
-    return reinterpret_cast<condition_flags*>(
+    return reinterpret_cast<binary_semaphore*>(
         pvTaskGetThreadLocalStoragePointer(handle(), configTHREAD_EXIT_CONDITION_INDEX));
 }
 
-void thread::set_exit_condition(condition_flags* cond)
+void thread::set_exit_condition(binary_semaphore* cond)
 {
-    configASSERT(nullptr == get_exit_condition()); // cannot have multiple threads joining
     vTaskSetThreadLocalStoragePointer(handle(), configTHREAD_EXIT_CONDITION_INDEX,
                                       reinterpret_cast<void*>(cond));
 }
 
 bool thread::joinable() const
 {
-    return (get_state() != state::terminated) && (nullptr == get_exit_condition());
+    return (nullptr == get_exit_condition()) && (get_state() != state::terminated);
 }
 
 void thread::join()
 {
-    configASSERT(joinable()); // else invalid_argument
     configASSERT(this->get_id() !=
                  freertos::this_thread::get_id()); // else resource_deadlock_would_occur
 
-    condition_flags exit_cond;
-    set_exit_condition(&exit_cond);
+    binary_semaphore exit_signal;
+    {
+        const lock_guard<cpu::critical_section> lock(exit_lock);
+
+        auto cond = get_exit_condition();
+        if (cond == exited_marker())
+        {
+            // the thread has already finished
+            return;
+        }
+        configASSERT(cond == nullptr); // cannot have multiple threads joining
+        set_exit_condition(&exit_signal);
+    }
 
     // wait for signal from thread exit
-    exit_cond.shared_wait_any_for(cflag::max(), infinity);
-
-    // signal received, thread is deleted, return
+    exit_signal.acquire();
 }
 
 #endif // configTHREAD_EXIT_CONDITION_INDEX
@@ -132,11 +174,9 @@ void thread::set_priority(priority prio)
 
 thread::id thread::get_id() const
 {
-#if (configUSE_TRACE_FACILITY == 1)
-    return uxTaskGetTaskNumber(handle());
-#else
-    return id(this);
-#endif // (configUSE_TRACE_FACILITY == 1)
+    // the kernel's own task number isn't readable, and uxTaskGetTaskNumber()
+    // returns a value that only trace tools set
+    return reinterpret_cast<id>(handle());
 }
 
 const char* thread::get_name()
@@ -158,6 +198,8 @@ thread::state thread::get_state() const
             s = state::ready;
             break;
         case eTaskState::eBlocked:
+            s = state::blocked;
+            break;
         case eTaskState::eSuspended:
             s = state::suspended;
             break;
@@ -184,11 +226,12 @@ thread* thread::get_current()
 thread* make_thread(thread::function func, void* param, size_t stacksize, thread::priority prio,
                     const char* name)
 {
-    thread* t = nullptr;
-    bool res = xTaskCreate(func, name, stacksize / sizeof(StackType_t), param, prio,
-                           reinterpret_cast<TaskHandle_t*>(&t));
-    configASSERT(res);
-    return t;
+    TaskHandle_t t = nullptr;
+    if (xTaskCreate(func, name, stacksize / sizeof(StackType_t), param, prio, &t) != pdPASS)
+    {
+        return nullptr;
+    }
+    return reinterpret_cast<thread*>(t);
 }
 
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
@@ -196,7 +239,9 @@ thread* make_thread(thread::function func, void* param, size_t stacksize, thread
 thread::thread(StackType_t* pstack, std::uint32_t stack_size, function func, void* param,
                priority prio, const char* name)
 {
-    (void)xTaskCreateStatic(func, name, stack_size, param, prio, pstack, this);
+    auto created = xTaskCreateStatic(func, name, stack_size, param, prio, pstack, this);
+    configASSERT(created != nullptr);
+    (void)created;
 }
 
 #if (configUSE_TASK_NOTIFICATIONS == 1)

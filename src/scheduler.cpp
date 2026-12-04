@@ -20,7 +20,13 @@ static_assert(taskSCHEDULER_RUNNING == static_cast<::BaseType_t>(scheduler::stat
 [[noreturn]] void scheduler::start()
 {
     vTaskStartScheduler();
-    __builtin_unreachable();
+
+    // only returns if the idle or timer service task couldn't be created,
+    // or if the port supports vTaskEndScheduler() and it was called
+    configASSERT(false);
+    for (;;)
+    {
+    }
 }
 
 size_t scheduler::get_threads_count()
