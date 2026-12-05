@@ -19,10 +19,43 @@ class events
 
     constexpr explicit events() : value_(0) {}
     constexpr explicit events(value_type value) : value_(value) {}
-    operator value_type&() { return value_; }
-    constexpr operator value_type() const { return value_; }
-    constexpr events operator&(events other) const { return events(value_ & other.value_); }
-    constexpr events operator|(events other) const { return events(value_ | other.value_); }
+    MCPP_NODISCARD constexpr value_type value() const { return value_; }
+
+    /// @brief  True if any flag is set.
+    constexpr explicit operator bool() const { return value_ != 0; }
+
+    MCPP_NODISCARD constexpr events operator&(events other) const
+    {
+        return events(value_ & other.value_);
+    }
+    MCPP_NODISCARD constexpr events operator|(events other) const
+    {
+        return events(value_ | other.value_);
+    }
+    MCPP_NODISCARD constexpr events operator^(events other) const
+    {
+        return events(value_ ^ other.value_);
+    }
+    /// @brief  The complement within the user flags (see @ref max).
+    MCPP_NODISCARD constexpr events operator~() const { return events(~value_ & max().value_); }
+    events& operator&=(events other)
+    {
+        value_ &= other.value_;
+        return *this;
+    }
+    events& operator|=(events other)
+    {
+        value_ |= other.value_;
+        return *this;
+    }
+    events& operator^=(events other)
+    {
+        value_ ^= other.value_;
+        return *this;
+    }
+
+    friend constexpr bool operator==(events a, events b) { return a.value_ == b.value_; }
+    friend constexpr bool operator!=(events a, events b) { return a.value_ != b.value_; }
 
     static constexpr events max()
     {

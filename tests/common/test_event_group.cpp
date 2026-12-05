@@ -19,24 +19,24 @@ void test_wait_all_timeout_returns_zero()
     event_group eg;
     eg.set(flag_a);
 
-    TEST_ASSERT_EQUAL(0, eg.wait_all_for(flag_ab, milliseconds(5)));
-    TEST_ASSERT_EQUAL(0, eg.shared_wait_all_for(flag_ab, milliseconds(5)));
+    TEST_ASSERT_EQUAL(0, eg.wait_all_for(flag_ab, milliseconds(5)).value());
+    TEST_ASSERT_EQUAL(0, eg.shared_wait_all_for(flag_ab, milliseconds(5)).value());
     // a failed wait doesn't consume the flags
-    TEST_ASSERT_EQUAL(flag_a, eg.get());
+    TEST_ASSERT_EQUAL(flag_a.value(), eg.get().value());
 
     eg.set(flag_b);
-    TEST_ASSERT_EQUAL(flag_ab, eg.wait_all_for(flag_ab, milliseconds(5)));
-    TEST_ASSERT_EQUAL(0, eg.get());
+    TEST_ASSERT_EQUAL(flag_ab.value(), eg.wait_all_for(flag_ab, milliseconds(5)).value());
+    TEST_ASSERT_EQUAL(0, eg.get().value());
 }
 
 void test_wait_any()
 {
     event_group eg;
-    TEST_ASSERT_EQUAL(0, eg.wait_any_for(flag_ab, milliseconds(5)));
+    TEST_ASSERT_EQUAL(0, eg.wait_any_for(flag_ab, milliseconds(5)).value());
     eg.set(flag_b);
-    TEST_ASSERT_EQUAL(flag_b, eg.shared_wait_any_for(flag_ab, milliseconds(5)));
-    TEST_ASSERT_EQUAL(flag_b, eg.wait_any_for(flag_ab, milliseconds(5)));
-    TEST_ASSERT_EQUAL(0, eg.get());
+    TEST_ASSERT_EQUAL(flag_b.value(), eg.shared_wait_any_for(flag_ab, milliseconds(5)).value());
+    TEST_ASSERT_EQUAL(flag_b.value(), eg.wait_any_for(flag_ab, milliseconds(5)).value());
+    TEST_ASSERT_EQUAL(0, eg.get().value());
 }
 
 // R10: set() and clear() from an ISR report whether the deferred request was queued
@@ -52,7 +52,7 @@ void test_set_and_clear_from_isr()
     test_isr_run(set_fn);
     TEST_ASSERT_TRUE(set);
     // the timer service thread applies it
-    TEST_ASSERT_EQUAL(flag_a, eg.shared_wait_any_for(flag_a, milliseconds(100)));
+    TEST_ASSERT_EQUAL(flag_a.value(), eg.shared_wait_any_for(flag_a, milliseconds(100)).value());
 
     bool cleared = false;
     auto clear_fn = [&]()
@@ -62,7 +62,7 @@ void test_set_and_clear_from_isr()
     test_isr_run(clear_fn);
     TEST_ASSERT_TRUE(cleared);
     this_thread::sleep_for(milliseconds(5));
-    TEST_ASSERT_EQUAL(0, eg.get());
+    TEST_ASSERT_EQUAL(0, eg.get().value());
 #else
     TEST_IGNORE_MESSAGE("needs configUSE_TIMERS");
 #endif
@@ -71,7 +71,7 @@ void test_set_and_clear_from_isr()
 void test_events_max_excludes_os_byte()
 {
     constexpr auto bits = sizeof(events::value_type) * 8;
-    TEST_ASSERT_TRUE(events::max() == (events::value_type(1) << (bits - 8)) - 1);
+    TEST_ASSERT_TRUE(events::max().value() == (events::value_type(1) << (bits - 8)) - 1);
 }
 } // namespace
 

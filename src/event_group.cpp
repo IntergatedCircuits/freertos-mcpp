@@ -42,7 +42,7 @@ bool event_group::set(events flags)
 {
     if (!this_cpu::is_in_isr())
     {
-        (void)xEventGroupSetBits(handle(), flags);
+        (void)xEventGroupSetBits(handle(), flags.value());
         return true;
     }
     else
@@ -51,7 +51,7 @@ bool event_group::set(events flags)
 
         // deferred to the timer service thread, fails if its queue is full
         BaseType_t needs_yield = false;
-        bool success = xEventGroupSetBitsFromISR(handle(), flags, &needs_yield);
+        bool success = xEventGroupSetBitsFromISR(handle(), flags.value(), &needs_yield);
         portYIELD_FROM_ISR(needs_yield);
         return success;
 
@@ -69,7 +69,7 @@ bool event_group::clear(events flags)
 {
     if (!this_cpu::is_in_isr())
     {
-        (void)xEventGroupClearBits(handle(), flags);
+        (void)xEventGroupClearBits(handle(), flags.value());
         return true;
     }
     else
@@ -77,7 +77,7 @@ bool event_group::clear(events flags)
 #if (configUSE_TIMERS == 1)
 
         // deferred to the timer service thread, fails if its queue is full
-        return xEventGroupClearBitsFromISR(handle(), flags);
+        return xEventGroupClearBitsFromISR(handle(), flags.value());
 
 #else
 
@@ -94,7 +94,7 @@ events event_group::wait(events flags, const tick_timer::duration& rel_time, boo
 {
     configASSERT(!this_cpu::is_in_isr());
     const events setflags{
-        xEventGroupWaitBits(handle(), flags, exclusive, match_all, to_ticks(rel_time))};
+        xEventGroupWaitBits(handle(), flags.value(), exclusive, match_all, to_ticks(rel_time))};
     // only return the flags that are relevant to the wait operation
     const events matched = flags & setflags;
     // on timeout, the currently set flags are returned, which may be a partial match

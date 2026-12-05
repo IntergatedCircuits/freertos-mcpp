@@ -210,11 +210,11 @@ thread::priority thread::get_priority() const
 {
     if (!this_cpu::is_in_isr())
     {
-        return uxTaskPriorityGet(handle());
+        return priority(uxTaskPriorityGet(handle()));
     }
     else
     {
-        return uxTaskPriorityGetFromISR(handle());
+        return priority(uxTaskPriorityGetFromISR(handle()));
     }
 }
 
@@ -222,7 +222,7 @@ void thread::set_priority(priority prio)
 {
     configASSERT(!this_cpu::is_in_isr());
     {
-        vTaskPrioritySet(handle(), prio);
+        vTaskPrioritySet(handle(), prio.value());
     }
 }
 
@@ -287,7 +287,7 @@ dynamic_thread* make_thread(thread::function func, void* param, size_t stacksize
                             thread::priority prio, const char* name)
 {
     TaskHandle_t t = nullptr;
-    if (xTaskCreate(func, name, stacksize / sizeof(StackType_t), param, prio, &t) != pdPASS)
+    if (xTaskCreate(func, name, stacksize / sizeof(StackType_t), param, prio.value(), &t) != pdPASS)
     {
         return nullptr;
     }
@@ -299,34 +299,33 @@ dynamic_thread* make_thread(thread::function func, void* param, size_t stacksize
 thread::thread(StackType_t* pstack, std::uint32_t stack_size, function func, void* param,
                priority prio, const char* name)
 {
-    auto created = xTaskCreateStatic(func, name, stack_size, param, prio, pstack, this);
+    auto created = xTaskCreateStatic(func, name, stack_size, param, prio.value(), pstack, this);
     configASSERT(created != nullptr);
     (void)created;
 }
 
 #if (configUSE_TASK_NOTIFICATIONS == 1)
 
-bool thread::notifier::notify(unsigned action, notify_value value)
+bool thread::notifier::notify(unsigned action, notify_value value, notify_value* previous)
 {
     if (!this_cpu::is_in_isr())
     {
         return xTaskNotifyAndQueryIndexed(handle(), index(), value,
-                                          static_cast<eNotifyAction>(action), &last_value_);
+                                          static_cast<eNotifyAction>(action), previous);
     }
     else
     {
         BaseType_t needs_yield = false;
-        bool success = xTaskNotifyAndQueryIndexedFromISR(handle(), index(), value,
-                                                         static_cast<eNotifyAction>(action),
-                                                         &last_value_, &needs_yield);
+        bool success = xTaskNotifyAndQueryIndexedFromISR(
+            handle(), index(), value, static_cast<eNotifyAction>(action), previous, &needs_yield);
         portYIELD_FROM_ISR(needs_yield);
         return success;
     }
 }
 
-void thread::notifier::signal()
+void thread::notifier::signal(notify_value* previous)
 {
-    notify(eNoAction, 0);
+    notify(eNoAction, 0, previous);
 }
 
 bool thread::notifier::cancel_signal()
@@ -335,14 +334,14 @@ bool thread::notifier::cancel_signal()
     return xTaskNotifyStateClearIndexed(handle(), index());
 }
 
-void thread::notifier::increment()
+void thread::notifier::increment(notify_value* previous)
 {
-    notify(eIncrement, 0);
+    notify(eIncrement, 0, previous);
 }
 
-void thread::notifier::set_flags(notify_value flags)
+void thread::notifier::set_flags(notify_value flags, notify_value* previous)
 {
-    notify(eSetBits, flags);
+    notify(eSetBits, flags, previous);
 }
 
 notify_value thread::notifier::clear(notify_value flags)
@@ -351,14 +350,14 @@ notify_value thread::notifier::clear(notify_value flags)
     return ulTaskNotifyValueClearIndexed(handle(), index(), flags);
 }
 
-bool thread::notifier::try_set_value(notify_value new_value)
+bool thread::notifier::try_set_value(notify_value new_value, notify_value* previous)
 {
-    return notify(eSetValueWithoutOverwrite, new_value);
+    return notify(eSetValueWithoutOverwrite, new_value, previous);
 }
 
-void thread::notifier::set_value(notify_value new_value)
+void thread::notifier::set_value(notify_value new_value, notify_value* previous)
 {
-    notify(eSetValueWithOverwrite, new_value);
+    notify(eSetValueWithOverwrite, new_value, previous);
 }
 
 bool this_thread::wait_notification_for(const tick_timer::duration& rel_time,

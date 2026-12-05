@@ -70,7 +70,21 @@ static_assert(std::is_destructible<message_queue<int, 2>>::value, "queue isn't d
 
 static_assert(thread::hardware_concurrency() >= 1, "at least one core");
 constexpr events combined_events = events(1) | events(2);
-static_assert(combined_events == 3u, "events combine");
+static_assert(combined_events.value() == 3u, "events combine");
+static_assert(combined_events == events(3), "events compare");
+static_assert((~events(1) & events(1)) == events::min(), "events complement");
+static_assert(~events::min() == events::max(), "events complement excludes the OS byte");
+static_assert(static_cast<bool>(events(1)) && !events::timeout(), "events test");
+// A4: the wrapper types don't convert to or from their integers implicitly
+static_assert(!std::is_convertible<events::value_type, events>::value, "events from integer");
+static_assert(!std::is_convertible<events, events::value_type>::value, "events to integer");
+static_assert(!std::is_convertible<thread::priority::value_type, thread::priority>::value,
+              "priority from integer");
+static_assert(!std::is_convertible<thread::priority, thread::priority::value_type>::value,
+              "priority to integer");
+static_assert(thread::priority().value() == 1, "default priority");
+static_assert(thread::priority::min() < thread::priority(), "priority order");
+static_assert((thread::priority::max() - 1) + 1 == thread::priority::max(), "priority offset");
 static_assert(std::is_same<decltype(std::declval<binary_semaphore&>().release()), bool>::value,
               "release() reports saturation");
 
@@ -225,18 +239,24 @@ void use_notifications()
     thread::notifier n(t);
     thread::notifier current;
 
-    (void)n.get_last_value();
+    thread::notify_value previous;
     (void)n.get_value();
     n.signal();
+    n.signal(&previous);
     (void)n.cancel_signal();
     n.increment();
+    n.increment(&previous);
     n.set_flags(thread::notify_value(1));
     n.set_flags(flag::a);
-    n.clear_flags(thread::notify_value(1));
-    n.clear_flags(flag::a);
+    n.set_flags(thread::notify_value(1), &previous);
+    n.set_flags(flag::a, &previous);
+    previous = n.clear_flags(thread::notify_value(1));
+    previous = n.clear_flags(flag::a);
     (void)n.try_set_value(1);
+    (void)n.try_set_value(1, &previous);
     n.set_value(1);
-    n.reset_value();
+    n.set_value(1, &previous);
+    previous = n.reset_value();
     (void)n.get_thread();
     (void)current;
 

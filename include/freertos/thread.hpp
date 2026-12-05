@@ -186,6 +186,8 @@ class thread : private ::StaticTask_t
     MCPP_NODISCARD static thread* get_current();
 
     /// @brief  Thin type wrapper for thread priority.
+    /// @note   The value must be less than configMAX_PRIORITIES, the kernel asserts on it
+    ///         when a thread is created or its priority is changed.
     class priority
     {
       public:
@@ -193,12 +195,28 @@ class thread : private ::StaticTask_t
 
         /// @brief  Default priority is 1, to preempt the built-in IDLE thread of the RTOS.
         constexpr priority() : value_(1) {}
-        constexpr priority(value_type value) : value_(value) {}
-        constexpr operator value_type&() { return value_; }
-        constexpr operator value_type() const { return value_; }
+        constexpr explicit priority(value_type value) : value_(value) {}
+        MCPP_NODISCARD constexpr value_type value() const { return value_; }
 
-        static constexpr priority max() { return detail::TOP_PRIORITY; }
-        static constexpr priority min() { return 0; }
+        static constexpr priority max() { return priority(detail::TOP_PRIORITY); }
+        static constexpr priority min() { return priority(0); }
+
+        /// @brief  Relative priorities, e.g. one level above another thread's.
+        MCPP_NODISCARD constexpr priority operator+(value_type offset) const
+        {
+            return priority(value_ + offset);
+        }
+        MCPP_NODISCARD constexpr priority operator-(value_type offset) const
+        {
+            return priority(value_ - offset);
+        }
+
+        friend constexpr bool operator==(priority a, priority b) { return a.value_ == b.value_; }
+        friend constexpr bool operator!=(priority a, priority b) { return a.value_ != b.value_; }
+        friend constexpr bool operator<(priority a, priority b) { return a.value_ < b.value_; }
+        friend constexpr bool operator<=(priority a, priority b) { return a.value_ <= b.value_; }
+        friend constexpr bool operator>(priority a, priority b) { return a.value_ > b.value_; }
+        friend constexpr bool operator>=(priority a, priority b) { return a.value_ >= b.value_; }
 
       private:
         value_type value_;
@@ -229,11 +247,10 @@ class thread : private ::StaticTask_t
 
     /// @brief A lightweight synchronization and inter-process communication mechanism
     /// for a single thread.
-    /// @note  Each notifier object records the notification value it last saw
-    ///        (@ref get_last_value). Use separate notifier objects for different
-    ///        sending contexts (e.g. one per ISR and one per thread), otherwise that
-    ///        value is written concurrently. The notifications themselves are safe
-    ///        to send from any context.
+    /// @note  The object holds no state besides its target, so one object may be used
+    ///        from any number of threads and ISRs. The sending operations can report
+    ///        the thread's notification value from before the operation, through their
+    ///        optional @p previous parameter.
     class notifier
     {
       public:
@@ -247,44 +264,73 @@ class thread : private ::StaticTask_t
 
 #endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
 
-        /// @brief  The thread's notification value before this object's last operation.
-        MCPP_NODISCARD inline notify_value get_last_value() const { return last_value_; }
+        /// @brief  Reads the thread's notification value.
+        /// @remark Thread context callable
+        MCPP_NODISCARD notify_value get_value() { return clear(0); }
 
-        MCPP_NODISCARD inline notify_value get_value() { return clear(0); }
+        /// @brief  Notifies the thread without changing its notification value.
+        /// @param  previous: if not null, receives the notification value
+        /// @remark Thread and ISR context callable
+        void signal(notify_value* previous = nullptr);
 
-        void signal();
+        /// @brief  Clears the thread's pending notification.
+        /// @return true if a notification was pending
+        /// @remark Thread context callable
         bool cancel_signal();
 
-        void increment();
+        /// @brief  Increments the thread's notification value.
+        /// @param  previous: if not null, receives the notification value before the increment
+        /// @remark Thread and ISR context callable
+        void increment(notify_value* previous = nullptr);
 
-        void set_flags(notify_value flags);
+        /// @brief  Sets flags in the thread's notification value.
+        /// @param  flags: the flags to set
+        /// @param  previous: if not null, receives the notification value before the change
+        /// @remark Thread and ISR context callable
+        void set_flags(notify_value flags, notify_value* previous = nullptr);
         template <typename T>
-        void set_flags(T flags)
-        {
-            const auto method = static_cast<void (notifier::*)(notify_value)>(&notifier::set_flags);
-            (this->*method)(static_cast<notify_value>(flags));
-        }
-
-        void clear_flags(notify_value flags) { last_value_ = clear(flags); }
-        template <typename T>
-        void clear_flags(T flags)
+        void set_flags(T flags, notify_value* previous = nullptr)
         {
             const auto method =
-                static_cast<void (notifier::*)(notify_value)>(&notifier::clear_flags);
-            (this->*method)(static_cast<notify_value>(flags));
+                static_cast<void (notifier::*)(notify_value, notify_value*)>(&notifier::set_flags);
+            (this->*method)(static_cast<notify_value>(flags), previous);
         }
 
-        MCPP_NODISCARD bool try_set_value(notify_value new_value);
+        /// @brief  Clears flags in the thread's notification value.
+        /// @param  flags: the flags to clear
+        /// @return The notification value before the change
+        /// @remark Thread context callable
+        notify_value clear_flags(notify_value flags) { return clear(flags); }
+        template <typename T>
+        notify_value clear_flags(T flags)
+        {
+            const auto method =
+                static_cast<notify_value (notifier::*)(notify_value)>(&notifier::clear_flags);
+            return (this->*method)(static_cast<notify_value>(flags));
+        }
 
-        void set_value(notify_value new_value);
+        /// @brief  Sets the thread's notification value, unless a notification is pending.
+        /// @param  new_value: the value to set
+        /// @param  previous: if not null, receives the notification value before the call
+        /// @return true if the value was set
+        /// @remark Thread and ISR context callable
+        MCPP_NODISCARD bool try_set_value(notify_value new_value, notify_value* previous = nullptr);
 
-        void reset_value() { last_value_ = clear(~0); }
+        /// @brief  Sets the thread's notification value, overwriting it.
+        /// @param  new_value: the value to set
+        /// @param  previous: if not null, receives the notification value before the change
+        /// @remark Thread and ISR context callable
+        void set_value(notify_value new_value, notify_value* previous = nullptr);
+
+        /// @brief  Clears the thread's notification value.
+        /// @return The notification value before the change
+        /// @remark Thread context callable
+        notify_value reset_value() { return clear(~notify_value(0)); }
 
         MCPP_NODISCARD thread* get_thread() const { return thread_; }
 
       private:
         thread* const thread_;
-        notify_value last_value_ = 0;
 
 #if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
 
@@ -306,7 +352,7 @@ class thread : private ::StaticTask_t
 #endif
         }
 
-        bool notify(unsigned action, notify_value value);
+        bool notify(unsigned action, notify_value value, notify_value* previous);
         notify_value clear(notify_value flags);
     };
 

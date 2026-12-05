@@ -227,6 +227,56 @@ void test_mutex_owner()
 }
 
 #endif // (configUSE_MUTEXES == 1)
+
+void test_priority_roundtrip()
+{
+    thread* self = thread::get_current();
+    const thread::priority original = self->get_priority();
+    TEST_ASSERT_TRUE(original == TEST_RUNNER_PRIORITY);
+    self->set_priority(original - 1);
+    TEST_ASSERT_TRUE(self->get_priority() == original - 1);
+    self->set_priority(original);
+    TEST_ASSERT_TRUE(self->get_priority() == original);
+}
+
+#if (configUSE_TASK_NOTIFICATIONS == 1)
+
+// R29: the previous value is reported to the caller, not stored in the shared notifier
+void test_notifier_reports_previous_value()
+{
+    thread::notifier n; // the runner itself
+    (void)n.reset_value();
+    (void)n.cancel_signal();
+
+    thread::notify_value previous = 99;
+    n.set_value(5, &previous);
+    TEST_ASSERT_EQUAL_UINT32(0, previous);
+    n.increment(&previous);
+    TEST_ASSERT_EQUAL_UINT32(5, previous);
+    n.set_flags(0x10, &previous);
+    TEST_ASSERT_EQUAL_UINT32(6, previous);
+    // a notification is pending, so the value isn't overwritten
+    TEST_ASSERT_FALSE(n.try_set_value(1, &previous));
+    TEST_ASSERT_EQUAL_UINT32(0x16, previous);
+
+    auto from_isr = [&n, &previous]()
+    {
+        n.increment(&previous);
+    };
+    test_isr_run(from_isr);
+    TEST_ASSERT_EQUAL_UINT32(0x16, previous);
+
+    TEST_ASSERT_EQUAL_UINT32(0x17, n.clear_flags(0x10));
+    TEST_ASSERT_EQUAL_UINT32(0x07, n.reset_value());
+    TEST_ASSERT_TRUE(n.cancel_signal());
+    TEST_ASSERT_TRUE(n.try_set_value(3));
+    TEST_ASSERT_EQUAL_UINT32(3, n.get_value());
+
+    (void)n.reset_value();
+    (void)n.cancel_signal();
+}
+
+#endif // (configUSE_TASK_NOTIFICATIONS == 1)
 } // namespace
 
 TEST_GROUP(thread)
@@ -246,5 +296,9 @@ TEST_GROUP(thread)
 #endif
 #if (configUSE_MUTEXES == 1)
     RUN_TEST(test_mutex_owner);
+#endif
+    RUN_TEST(test_priority_roundtrip);
+#if (configUSE_TASK_NOTIFICATIONS == 1)
+    RUN_TEST(test_notifier_reports_previous_value);
 #endif
 }
