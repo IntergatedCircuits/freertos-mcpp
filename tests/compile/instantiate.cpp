@@ -91,14 +91,15 @@ static_assert(std::is_same<decltype(std::declval<binary_semaphore&>().release())
 static_assert(tick_timer::is_steady, "tick_timer is a steady clock");
 
 // tick conversions round up, saturate below forever, and clamp negative durations
-static_assert(tick_timer::period::num == 1 && tick_timer::period::den == 1000,
-              "the checks below assume a 1 kHz tick");
+// (the exact values are only checked with a 1 kHz tick)
+constexpr bool tick_1khz = tick_timer::period::num == 1 && tick_timer::period::den == 1000;
 static_assert(to_ticks(std::chrono::microseconds(500)) == 1, "sub-tick rounds up");
-static_assert(to_ticks(std::chrono::microseconds(1500)) == 2, "rounds up");
-static_assert(to_ticks(std::chrono::microseconds(2000)) == 2, "exact");
+static_assert(!tick_1khz || to_ticks(std::chrono::microseconds(1500)) == 2, "rounds up");
+static_assert(!tick_1khz || to_ticks(std::chrono::microseconds(2000)) == 2, "exact");
 static_assert(to_ticks(std::chrono::milliseconds(-5)) == 0, "negative clamps to 0");
-static_assert(to_ticks(std::chrono::seconds(3)) == 3000, "coarser unit");
-static_assert(to_ticks(std::chrono::duration<long, std::ratio<1, 3>>(1)) == 334, "non-integral");
+static_assert(!tick_1khz || to_ticks(std::chrono::seconds(3)) == 3000, "coarser unit");
+static_assert(!tick_1khz || to_ticks(std::chrono::duration<long, std::ratio<1, 3>>(1)) == 334,
+              "non-integral");
 static_assert(to_ticks(std::chrono::hours::max()) == portMAX_DELAY - 1, "saturates");
 static_assert(to_ticks(std::chrono::nanoseconds::max()) < portMAX_DELAY, "finite stays finite");
 static_assert(to_ticks(std::chrono::duration<double, std::milli>(0.25)) == 1, "floating point");
