@@ -192,13 +192,6 @@ freertos::pend_call(w, freertos::member<&worker::on_event>, 42);
 freertos::static_thread<1024> t14(w, freertos::member_function<decltype(&worker::run), &worker::run>{});
 ```
 
-### Timeouts
-
-Timeouts are `std::chrono` durations, rounded up to whole ticks.
-`freertos::forever` waits without a timeout. Its old name, `freertos::infinity`, is deprecated:
-it clashes with the `infinity()` function that some C libraries' `<math.h>` declares
-(e.g. picolibc in ESP-IDF v6), in code that has `using namespace freertos;`.
-
 ### Interrupt context
 
 Methods documented as "Thread and ISR context callable" detect the context at runtime,
