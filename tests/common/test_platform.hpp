@@ -16,6 +16,14 @@ constexpr std::size_t TEST_STACK_SIZE = TEST_STACK_SIZE_BYTES;
 ///         service thread is below the runner.
 constexpr freertos::thread::priority TEST_RUNNER_PRIORITY{configMAX_PRIORITIES - 3};
 
+/// @brief  The state of a static_thread that has ended by itself: it stays suspended
+///         until its object is destroyed, which only the exit condition can tell apart.
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+constexpr freertos::thread::state ENDED = freertos::thread::state::terminated;
+#else
+constexpr freertos::thread::state ENDED = freertos::thread::state::suspended;
+#endif
+
 /// @brief  Tolerance for upper bounds on timing, in ticks (lower bounds are exact).
 constexpr freertos::tick_timer::rep TEST_TICK_SLACK = 20;
 
@@ -40,8 +48,8 @@ int test_interrupts_masked();
 /// @brief  Reports the result and terminates the run.
 [[noreturn]] void test_exit(int failures);
 
-/// @brief  Lets the idle task clean up the threads that have ended by themselves,
-///         which must happen before their objects are destroyed.
+/// @brief  Lets the idle task clean up the dynamic threads that have ended by themselves.
+///         (Static threads don't need it: their objects delete them.)
 inline void test_reap_threads()
 {
     freertos::this_thread::sleep_for(freertos::tick_timer::duration(5));

@@ -26,6 +26,21 @@ constexpr other_duration rel_time{1500};
 
 // layout: the wrappers have no hidden members
 static_assert(sizeof(thread) == sizeof(::StaticTask_t), "thread layout");
+
+#if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+// a dynamic_thread is always detached: it can't be deleted or joined
+template <typename T, typename = void>
+struct has_join : std::false_type
+{};
+template <typename T>
+struct has_join<T, decltype(std::declval<T&>().join(), void())> : std::true_type
+{};
+static_assert(!std::is_destructible<dynamic_thread>::value, "dynamic_thread can't be deleted");
+static_assert(!has_join<dynamic_thread>::value, "dynamic_thread can't be joined");
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+static_assert(has_join<thread>::value, "the has_join check works");
+#endif
+#endif
 static_assert(sizeof(queue) == sizeof(::StaticQueue_t), "queue layout");
 static_assert(sizeof(binary_semaphore) == sizeof(::StaticSemaphore_t), "semaphore layout");
 static_assert(sizeof(event_group) == sizeof(::StaticEventGroup_t), "event_group layout");
@@ -162,7 +177,9 @@ void use_thread()
 #endif
 
 #if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
-    (void)make_thread(&entry, nullptr);
+    dynamic_thread* dt = make_thread(&entry, nullptr);
+    thread* as_thread = dt;
+    (void)as_thread;
     (void)make_thread(&entry, nullptr, 4096, thread::priority::min(), "dyn");
     (void)make_thread(&entry_value, std::uintptr_t(1));
     (void)make_thread(&entry_ptr, &value);

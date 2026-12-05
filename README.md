@@ -33,13 +33,16 @@ see below:
 // and vApplicationGetTimerTaskMemory()
 #define configKERNEL_PROVIDED_STATIC_MEMORY     1
 
-// optional, to allow termination of threads and automatic resource freeing (see thread documentation)
-// NOTE: statically allocated threads are still not allowed to return!
+// optional, for freertos::make_thread()
 #define configSUPPORT_DYNAMIC_ALLOCATION        1
+
+// optional, to allow threads to end by returning from their function
+// (otherwise they end with freertos::this_thread::terminate(), see the thread documentation)
     extern void vTaskExitHandler(void);
 #define configTASK_RETURN_ADDRESS               vTaskExitHandler
 
 // optional, for thread termination signalling, used by thread::join
+// (and to report a static_thread that ended by itself as terminated)
 // configNUM_THREAD_LOCAL_STORAGE_POINTERS must be higher than configTHREAD_EXIT_CONDITION_INDEX
 #define configNUM_THREAD_LOCAL_STORAGE_POINTERS 1
 #define configTHREAD_EXIT_CONDITION_INDEX       0

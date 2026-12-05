@@ -24,35 +24,69 @@ void thread_member_entry(void* obj)
 } // namespace detail
 
 class binary_semaphore;
+class thread;
+
+namespace this_thread
+{
+[[noreturn]] void terminate();
+}
+
+namespace detail
+{
+/// @brief  Rejects thread entry objects that derive from @ref thread. The task is created
+///         in the @ref thread base constructor, so it could start running before
+///         the derived object is constructed.
+template <typename T>
+inline void check_thread_object()
+{
+    static_assert(!std::is_base_of<thread, T>::value,
+                  "A thread subclass can't pass itself to its thread: the task may start running "
+                  "before the subclass is constructed.");
+}
+} // namespace detail
 
 using notify_value = std::uint32_t;
 
-/// @brief A class representing a thread of execution (equals to a FreeRTOS task).
+/// @brief A thread of execution (a FreeRTOS task).
 ///
-/// @attention The default FreeRTOS thread termination behavior is modified to allow
-/// threads to terminate by returning. The destructor will signal the exit semaphore,
-/// then delete the thread.
+/// A thread ends in one of two ways:
+/// - by itself: its function returns, or calls @ref this_thread::terminate;
+/// - from outside: its @ref static_thread object is destroyed.
 ///
-/// It is the responsibility of the implementer do decide
-/// how the lifetime of the thread ends:
+/// Returning from the thread function needs
+/// @c configTASK_RETURN_ADDRESS defined as @c vTaskExitHandler (see the README);
+/// ports that ignore @c configTASK_RETURN_ADDRESS (e.g. the POSIX port) need
+/// @ref this_thread::terminate instead.
 ///
-/// a) through destruction of the thread object (externally controlled termination)
-/// b) by allowing the thread function to return (internally controlled termination)
+/// Who owns the thread's memory decides the rest of its lifetime:
 ///
-/// If externally controlled termination is desired, then it must be ensured
-/// that the thread function never returns. For this use-case a @ref static_thread
-/// is recommended.
+/// **@ref static_thread: the object owns the memory, the user owns the object.**
+/// - When the thread ends by itself, it signals its exit (waking a @ref join),
+///   and then stays suspended in the kernel. Its object deletes it when it is
+///   destroyed. The kernel doesn't use the object's memory after that, so the object
+///   may be destroyed at any time, also right after @ref join returns.
+/// - @ref get_state reports a thread that ended by itself as @c terminated
+///   if @c configTHREAD_EXIT_CONDITION_INDEX is defined, and as @c suspended otherwise.
+///   @ref resume doesn't restart it.
+/// - Destroying the object of a running thread stops it where it is: it doesn't
+///   release the mutexes or other resources the thread holds. Prefer making the
+///   thread end, and @ref join it, before destroying its object.
+/// - The object can't be destroyed from its own thread: use @ref this_thread::terminate.
+/// - Exception: when dynamic allocation is enabled and the kernel is older than
+///   FreeRTOS V11 (no @c xTaskGetStaticBuffers), the library can't tell static and
+///   dynamic threads apart. A static thread that ends by itself is then deleted
+///   right away, and its object must not be destroyed before the idle task has
+///   cleaned it up.
 ///
-/// A @ref static_thread may also end by itself (by @ref this_thread::terminate),
-/// and its object destroyed later: the destructor then doesn't delete it again.
-/// However, the kernel keeps using the object's memory until the idle task has
-/// cleaned up the ended thread, so the object must not be destroyed before that.
-///
-/// If internally controlled termination is desired, then the thread must be
-/// dynamically allocated, so the working memory is freed as a result of the
-/// thread's termination. In this case no smart pointer mechanism should be
-/// used to manage the allocated thread pointer. (This is doubly important since
-/// the thread's memory is allocated in two chunks.)
+/// **@ref dynamic_thread (from @ref make_thread): the kernel owns the memory.**
+/// - It is always detached: it can only end by itself, and the kernel frees its
+///   memory when it does. It can't be joined or deleted; both are rejected at compile time.
+/// - The returned pointer is only valid while the thread is running. Once it has
+///   ended, the memory may already be freed, so use the pointer only while the thread
+///   is known to be running (e.g. it is waiting for something the caller provides).
+///   This also applies to a @c thread* converted from it, or from @ref get_current.
+/// - To wait for a dynamic thread to finish, let it signal the waiting thread
+///   (e.g. through a semaphore) before it ends.
 ///
 class thread : private ::StaticTask_t
 {
@@ -83,10 +117,9 @@ class thread : private ::StaticTask_t
 #endif
     }
 
-    /// @brief  Signals to the thread's observer that it's being terminated,
-    ///         and destroys the thread, stopping its execution and freeing
-    ///         its dynamically allocated memory.
-    /// @remark Thread context callable
+    /// @brief  Signals the thread's exit (waking a @ref join), and deletes the thread,
+    ///         stopping its execution if it hasn't ended yet (see the class description).
+    /// @remark Thread context callable, but not from the thread's own context
     ~thread();
 
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
@@ -99,8 +132,7 @@ class thread : private ::StaticTask_t
     /// @brief  Waits for the thread to finish execution.
     ///         Returns immediately if the thread has already finished.
     /// @note   Only one thread may join a thread, and not from the joined thread's context.
-    ///         A dynamically allocated thread's object is freed when it finishes,
-    ///         so it may only be joined while it is guaranteed to be running.
+    ///         A @ref dynamic_thread can't be joined (see the class description).
     void join();
 
     /// @brief  Checks if the thread is joinable (potentially executing).
@@ -110,9 +142,8 @@ class thread : private ::StaticTask_t
 
 #endif // configTHREAD_EXIT_CONDITION_INDEX
 
-    // detach is not supported.
-    // if the thread is create()-d with dynamic allocation then the thread is already detached
-    // if the thread is statically allocated, detach is not possible
+    // detach is not supported:
+    // a dynamic_thread is always detached, a static_thread is owned by its object
 
     /// @brief  Suspends the execution of the thread, until @ref resume is called.
     /// @remark Thread context callable
@@ -294,27 +325,46 @@ class thread : private ::StaticTask_t
     }
 
   private:
+    friend void this_thread::terminate();
+
     void signal_exit();
 };
 
 #if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
 
+/// @brief  A thread created by @ref make_thread. The kernel owns its memory, and frees it
+///         when the thread ends, so it is always detached (see @ref thread).
+///         It can't be joined or deleted: the pointer may already be dangling by then.
+/// @note   The conversion to @c thread* is allowed, so it can be passed where a thread
+///         is expected, but the same rules apply to the converted pointer.
+class dynamic_thread : public thread
+{
+  public:
+    ~dynamic_thread() = delete;
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+    void join() = delete;
+    bool joinable() const = delete;
+#endif
+};
+
 /// @brief  Creates a new thread by allocating memory on the heap, and initializing it.
 ///         The thread becomes ready to execute within this call, meaning that it might
-///         have started running by the time this call returns.
+///         have started running (or even ended) by the time this call returns.
 /// @param  func:      the function to execute in the thread context
-/// @param  param:     opaque parameter to pass to the thread function
+/// @param  param:     opaque parameter to pass to the thread function,
+///                    which must be fully constructed
 /// @param  stacksize: size of the thread's stack in bytes
 /// @param  prio:      thread priority level
 /// @param  name:      short label for identifying the thread
-/// @return pointer to the newly created thread, or nullptr if allocation failed
-thread* make_thread(thread::function func, void* param,
-                    size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                    thread::priority prio = thread::priority(),
-                    const char* name = thread::DEFAULT_NAME);
+/// @return pointer to the newly created thread, valid only while it is running,
+///         or nullptr if allocation failed
+dynamic_thread* make_thread(thread::function func, void* param,
+                            size_t stacksize = thread::DEFAULT_STACK_SIZE,
+                            thread::priority prio = thread::priority(),
+                            const char* name = thread::DEFAULT_NAME);
 
 template <typename T>
-static typename std::enable_if<(sizeof(T) == sizeof(std::uintptr_t)), thread*>::type
+static typename std::enable_if<(sizeof(T) == sizeof(std::uintptr_t)), dynamic_thread*>::type
 make_thread(void (*func)(T), T arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
             thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
@@ -323,18 +373,18 @@ make_thread(void (*func)(T), T arg, size_t stacksize = thread::DEFAULT_STACK_SIZ
 }
 
 template <typename T>
-thread* make_thread(void (*func)(T*), T* arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                    thread::priority prio = thread::priority(),
-                    const char* name = thread::DEFAULT_NAME)
+dynamic_thread* make_thread(void (*func)(T*), T* arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
+                            thread::priority prio = thread::priority(),
+                            const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(reinterpret_cast<thread::function>(func), static_cast<void*>(arg), stacksize,
                        prio, name);
 }
 
 template <typename T>
-thread* make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                    thread::priority prio = thread::priority(),
-                    const char* name = thread::DEFAULT_NAME)
+dynamic_thread* make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
+                            thread::priority prio = thread::priority(),
+                            const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(reinterpret_cast<thread::function>(func), static_cast<void*>(&arg),
                        stacksize, prio, name);
@@ -347,12 +397,13 @@ thread* make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT
 /// @param  stacksize: size of the thread's stack in bytes
 /// @param  prio:      thread priority level
 /// @param  name:      short label for identifying the thread
-/// @return pointer to the newly created thread, or nullptr if allocation failed
+/// @return pointer to the newly created thread, valid only while it is running,
+///         or nullptr if allocation failed
 template <class T, void (T::*F)()>
-thread* make_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
-                    size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                    thread::priority prio = thread::priority(),
-                    const char* name = thread::DEFAULT_NAME)
+dynamic_thread*
+make_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
+            size_t stacksize = thread::DEFAULT_STACK_SIZE,
+            thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(&detail::thread_member_entry<T, F>, static_cast<void*>(&obj), stacksize,
                        prio, name);
@@ -361,6 +412,20 @@ thread* make_thread(typename detail::non_deduced<T>::type& obj, member_function<
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
 
 /// @brief  A thread with statically allocated stack.
+///
+/// @attention The task is created in the constructor, and it may start running
+/// before the constructor returns: immediately if its priority is higher than
+/// the creator's, at the next tick if it's equal (with time slicing), and at any
+/// time on another core in SMP configurations. Everything the thread function
+/// uses must therefore be fully constructed before the thread object.
+///
+/// - A subclass of @ref thread can't pass itself (or a member function of itself)
+///   to its own thread; this is rejected at compile time.
+/// - When the thread object is a member of the object it passes to its thread
+///   (e.g. @c *this with a member function), declare the thread as the last member,
+///   and don't rely on anything that the enclosing constructor's body sets up.
+///   The same applies to a pointer passed through the untyped @c void* constructor,
+///   which can't be checked.
 template <const std::size_t STACK_SIZE_BYTES>
 class static_thread : public thread
 {
@@ -371,7 +436,8 @@ class static_thread : public thread
     ///         within this call, meaning that it might have started running
     ///         by the time this call returns.
     /// @param  func:      the function to execute in the thread context
-    /// @param  param:     opaque parameter to pass to the thread function
+    /// @param  param:     opaque parameter to pass to the thread function,
+    ///                    which must be fully constructed (see @ref static_thread)
     /// @param  prio:      thread priority level
     /// @param  name:      short label for identifying the thread
     static_thread(function func, void* param, priority prio = priority(),
@@ -390,16 +456,21 @@ class static_thread : public thread
     static_thread(void (*func)(T*), T* arg, priority prio = priority(),
                   const char* name = DEFAULT_NAME)
         : static_thread(reinterpret_cast<function>(func), static_cast<void*>(arg), prio, name)
-    {}
+    {
+        detail::check_thread_object<T>();
+    }
 
     template <typename T>
     static_thread(void (*func)(T*), T& arg, priority prio = priority(),
                   const char* name = DEFAULT_NAME)
         : static_thread(reinterpret_cast<function>(func), static_cast<void*>(&arg), prio, name)
-    {}
+    {
+        detail::check_thread_object<T>();
+    }
 
     /// @brief  Constructs a static thread that executes a member function of an object.
-    /// @param  obj:       the object whose member function the thread executes
+    /// @param  obj:       the object whose member function the thread executes,
+    ///                    which must be fully constructed (see @ref static_thread)
     /// @param  (unnamed): the member function, e.g. @c member<&T::run> (C++17) or
     ///                    @c member_function<decltype(&T::run), &T::run>{} (C++14)
     /// @param  prio:      thread priority level
@@ -408,7 +479,9 @@ class static_thread : public thread
     static_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
                   priority prio = priority(), const char* name = DEFAULT_NAME)
         : static_thread(&detail::thread_member_entry<T, F>, static_cast<void*>(&obj), prio, name)
-    {}
+    {
+        detail::check_thread_object<T>();
+    }
 
   private:
     ::StackType_t stack_[STACK_SIZE_BYTES / sizeof(::StackType_t)];
@@ -445,7 +518,10 @@ inline void sleep_until(const std::chrono::time_point<Clock, Duration>& abs_time
     sleep_for(duration_until(abs_time));
 }
 
-/// @brief  Terminates the current thread, freeing its resources.
+/// @brief  Ends the current thread. Its exit is signalled (waking a @ref thread::join).
+///         A @ref static_thread then stays suspended until its object is destroyed,
+///         a @ref dynamic_thread is deleted and its memory freed by the kernel
+///         (see @ref thread).
 [[noreturn]]
 void terminate();
 

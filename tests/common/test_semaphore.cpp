@@ -67,8 +67,7 @@ void test_isr_release_wakes_waiter()
     TEST_ASSERT_FALSE(acquired);
     TEST_ASSERT_TRUE(released);
     this_thread::sleep_for(milliseconds(2));
-    TEST_ASSERT_EQUAL_INT(int(thread::state::terminated), int(t.get_state()));
-    test_reap_threads();
+    TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
 }
 } // namespace
 

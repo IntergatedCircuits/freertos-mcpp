@@ -12,9 +12,7 @@
 /// @brief  The thread's execution enters this function when the thread function returns.
 extern "C" void vTaskExitHandler(void)
 {
-    freertos::thread* t = freertos::thread::get_current();
-    // call destructor
-    t->~thread();
+    freertos::this_thread::terminate();
 }
 
 #ifdef configTASK_RETURN_ADDRESS
@@ -52,17 +50,68 @@ binary_semaphore* exited_marker()
 
 #endif // configTHREAD_EXIT_CONDITION_INDEX
 
+namespace
+{
+/// @brief  Who owns a thread's memory, as far as the library can tell.
+enum class allocation
+{
+    static_tcb,  ///< the thread object, i.e. a static_thread
+    dynamic_tcb, ///< the kernel, i.e. a dynamic_thread
+    unknown,     ///< dynamic allocation is enabled, and the kernel can't tell
+};
+
+allocation get_allocation(TaskHandle_t task)
+{
+#if (configSUPPORT_DYNAMIC_ALLOCATION == 0)
+    (void)task;
+    return allocation::static_tcb;
+#elif (configSUPPORT_STATIC_ALLOCATION == 1) && (tskKERNEL_VERSION_MAJOR >= 11)
+    StackType_t* stack = nullptr;
+    StaticTask_t* tcb = nullptr;
+    // returns pdTRUE with a null TCB if only the stack is static
+    if ((xTaskGetStaticBuffers(task, &stack, &tcb) == pdTRUE) && (tcb != nullptr))
+    {
+        return allocation::static_tcb;
+    }
+    return allocation::dynamic_tcb;
+#else
+    (void)task;
+    return allocation::unknown;
+#endif
+}
+} // namespace
+
 thread::~thread()
 {
-    // a thread that has ended by itself (by returning or this_thread::terminate())
-    // is already deleted when its object is destroyed
+    // a thread that has ended by itself is already deleted, unless the kernel could tell
+    // that it's statically allocated (then it's suspended, see this_thread::terminate())
     if (eTaskGetState(handle()) == eDeleted)
     {
         return;
     }
+    // before the scheduler starts, the "current" task is just the highest priority one,
+    // and nothing runs
+    const bool scheduler_started = xTaskGetSchedulerState() != taskSCHEDULER_NOT_STARTED;
+
+    // deleting the current task would leave it to the idle task's cleanup,
+    // which would still use this object's memory after it's gone
+    configASSERT(!scheduler_started || (handle() != xTaskGetCurrentTaskHandle()));
 
     signal_exit();
 
+    if ((hardware_concurrency() > 1) && scheduler_started)
+    {
+        // the task may be running on another core: either still in its function,
+        // or between signalling its exit and suspending itself in this_thread::terminate().
+        // Deleting a running task also leaves it to the idle task's cleanup,
+        // so wait until it's off its core.
+        vTaskSuspend(handle());
+        while (eTaskGetState(handle()) == eRunning)
+        {
+        }
+    }
+
+    // the task isn't running, so it's freed right away, without the idle task
     vTaskDelete(handle());
 }
 
@@ -110,6 +159,9 @@ void thread::join()
 {
     configASSERT(this->get_id() !=
                  freertos::this_thread::get_id()); // else resource_deadlock_would_occur
+
+    // a dynamic_thread's memory is freed when it ends, it can't be joined
+    configASSERT(get_allocation(handle()) != allocation::dynamic_tcb);
 
     binary_semaphore exit_signal;
     {
@@ -201,7 +253,13 @@ thread::state thread::get_state() const
             s = state::blocked;
             break;
         case eTaskState::eSuspended:
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+            // a static_thread that has ended by itself stays suspended until its object is
+            // destroyed
+            s = (get_exit_condition() == exited_marker()) ? state::terminated : state::suspended;
+#else
             s = state::suspended;
+#endif
             break;
         case eTaskState::eDeleted:
         case eTaskState::eInvalid:
@@ -223,15 +281,15 @@ thread* thread::get_current()
 
 #if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
 
-thread* make_thread(thread::function func, void* param, size_t stacksize, thread::priority prio,
-                    const char* name)
+dynamic_thread* make_thread(thread::function func, void* param, size_t stacksize,
+                            thread::priority prio, const char* name)
 {
     TaskHandle_t t = nullptr;
     if (xTaskCreate(func, name, stacksize / sizeof(StackType_t), param, prio, &t) != pdPASS)
     {
         return nullptr;
     }
-    return reinterpret_cast<thread*>(t);
+    return reinterpret_cast<dynamic_thread*>(t);
 }
 
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
@@ -365,7 +423,21 @@ void this_thread::sleep_for(tick_timer::duration rel_time)
 
 [[noreturn]] void this_thread::terminate()
 {
-    thread::get_current()->~thread();
+    thread* t = thread::get_current();
+    t->signal_exit();
+
+    if (get_allocation(t->handle()) == allocation::static_tcb)
+    {
+        // the task's memory is its object's: leave the task to the object's destructor,
+        // which deletes it without the idle task. resume() mustn't restart it.
+        for (;;)
+        {
+            vTaskSuspend(nullptr);
+        }
+    }
+
+    // the idle task frees a dynamic thread's memory
+    vTaskDelete(nullptr);
     __builtin_unreachable();
 }
 

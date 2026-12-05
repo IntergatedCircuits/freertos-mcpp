@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
+#include <cstring>
+#include <new>
 #include "freertos/mutex.hpp"
+#include "freertos/scheduler.hpp"
 #include "freertos/semaphore.hpp"
 #include "test_platform.hpp"
 #include "test_runner.hpp"
@@ -10,6 +13,7 @@ using namespace std::chrono;
 
 namespace
 {
+
 struct probe
 {
     binary_semaphore go;
@@ -71,20 +75,50 @@ void test_states()
 
     p.go.release();
     this_thread::sleep_for(milliseconds(5));
-    TEST_ASSERT_EQUAL_INT(int(thread::state::terminated), int(t.get_state()));
-    test_reap_threads();
+    TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
 }
 
 // R6: the object of a thread that ended by itself deleted the task a second time
+// R30: a static_thread that ended by itself was left to the idle task's cleanup,
+// which used the object's memory even after the object was destroyed
 void test_destroy_after_self_termination()
 {
+    using thread_type = static_thread<TEST_STACK_SIZE>;
+    alignas(thread_type) static unsigned char storage[sizeof(thread_type)];
+    constexpr unsigned char FILL = 0xa5;
+
     probe p;
+    const auto count = scheduler::get_threads_count();
+    auto* t = ::new (storage) thread_type(&record_and_end, &p, thread::priority(2), "t");
+    TEST_ASSERT_TRUE(test_wait_for([&]() { return t->get_state() == ENDED; }, milliseconds(100)));
+
+    // the ended thread stays in the kernel, the idle task doesn't clean it up
+    this_thread::sleep_for(milliseconds(5));
+    TEST_ASSERT_EQUAL_INT(int(ENDED), int(t->get_state()));
+    TEST_ASSERT_EQUAL(count + 1, scheduler::get_threads_count());
+
+    // the destructor deletes it right away, after which the kernel doesn't touch the memory
+    t->~thread_type();
+    TEST_ASSERT_EQUAL(count, scheduler::get_threads_count());
+    std::memset(storage, FILL, sizeof(storage));
+    this_thread::sleep_for(milliseconds(5));
+    for (auto b : storage)
     {
-        static_thread<TEST_STACK_SIZE> t(&record_and_end, &p, thread::priority(2), "t");
-        TEST_ASSERT_TRUE(test_wait_for([&]() { return p.ran; }, milliseconds(100)));
-        test_reap_threads();
+        TEST_ASSERT_EQUAL_HEX8(FILL, b);
     }
-    // tearDown() checks that the thread count is back to where it was
+}
+
+void test_resume_ended_thread()
+{
+    probe p;
+    static_thread<TEST_STACK_SIZE> t(&record_and_end, &p, thread::priority(2), "t");
+    TEST_ASSERT_TRUE(test_wait_for([&]() { return t.get_state() == ENDED; }, milliseconds(100)));
+
+    p.ran = false;
+    t.resume();
+    this_thread::sleep_for(milliseconds(5));
+    TEST_ASSERT_FALSE(p.ran);
+    TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
 }
 
 void test_destroy_running_thread()
@@ -154,7 +188,8 @@ void dynamic_entry(probe* p)
 void test_make_thread()
 {
     probe p;
-    thread* t = make_thread(&dynamic_entry, &p, TEST_STACK_SIZE, thread::priority(2), "dyn");
+    dynamic_thread* t =
+        make_thread(&dynamic_entry, &p, TEST_STACK_SIZE, thread::priority(2), "dyn");
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_TRUE(test_wait_for([&]() { return p.ran; }, milliseconds(100)));
 
@@ -199,6 +234,7 @@ TEST_GROUP(thread)
     RUN_TEST(test_ids_are_unique);
     RUN_TEST(test_states);
     RUN_TEST(test_destroy_after_self_termination);
+    RUN_TEST(test_resume_ended_thread);
     RUN_TEST(test_destroy_running_thread);
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
     RUN_TEST(test_join_running_thread);
