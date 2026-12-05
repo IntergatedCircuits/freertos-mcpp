@@ -277,6 +277,97 @@ void test_notifier_reports_previous_value()
 }
 
 #endif // (configUSE_TASK_NOTIFICATIONS == 1)
+#if TEST_THREAD_RETURN
+
+void record_and_return(probe* p)
+{
+    p->id = this_thread::get_id();
+    p->ran = true;
+}
+
+// R30: a thread that returns from its function ends through vTaskExitHandler
+void test_return_from_function()
+{
+    probe p;
+    const auto count = scheduler::get_threads_count();
+    {
+        static_thread<TEST_STACK_SIZE> t(&record_and_return, &p, thread::priority(2), "t");
+        TEST_ASSERT_TRUE(
+            test_wait_for([&]() { return t.get_state() == ENDED; }, milliseconds(100)));
+        TEST_ASSERT_TRUE(p.ran);
+        TEST_ASSERT_TRUE(p.id == t.get_id());
+        // like after this_thread::terminate(), the object deletes it
+        this_thread::sleep_for(milliseconds(5));
+        TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
+        TEST_ASSERT_EQUAL(count + 1, scheduler::get_threads_count());
+        // resuming doesn't run the function again
+        p.ran = false;
+        t.resume();
+        this_thread::sleep_for(milliseconds(5));
+        TEST_ASSERT_FALSE(p.ran);
+        TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
+    }
+    TEST_ASSERT_EQUAL(count, scheduler::get_threads_count());
+}
+
+struct returning_object
+{
+    probe* p;
+    void run() { record_and_return(p); }
+};
+
+void test_member_function_returns()
+{
+    probe p;
+    returning_object obj{&p};
+    static_thread<TEST_STACK_SIZE> t(
+        obj, member_function<decltype(&returning_object::run), &returning_object::run>{},
+        thread::priority(2), "member");
+    TEST_ASSERT_TRUE(test_wait_for([&]() { return t.get_state() == ENDED; }, milliseconds(100)));
+    TEST_ASSERT_TRUE(p.ran);
+}
+
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+
+void sleep_and_return(probe* p)
+{
+    this_thread::sleep_for(milliseconds(20));
+    p->ran = true;
+}
+
+void test_join_returning_thread()
+{
+    probe p;
+    static_thread<TEST_STACK_SIZE> t(&sleep_and_return, &p, thread::priority(2), "t");
+    const auto start = tick_timer::now();
+    t.join();
+    TEST_ASSERT_TRUE(p.ran);
+    TEST_ASSERT_GREATER_OR_EQUAL_UINT32(20, (tick_timer::now() - start).count());
+    TEST_ASSERT_FALSE(t.joinable());
+    test_reap_threads();
+    TEST_ASSERT_EQUAL_INT(int(thread::state::terminated), int(t.get_state()));
+}
+
+#endif // configTHREAD_EXIT_CONDITION_INDEX
+
+#if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+
+// the idle task frees a dynamic thread that returned
+void test_dynamic_thread_returns()
+{
+    probe p;
+    const auto count = scheduler::get_threads_count();
+    dynamic_thread* t =
+        make_thread(&record_and_return, &p, TEST_STACK_SIZE, thread::priority(2), "dyn");
+    TEST_ASSERT_NOT_NULL(t);
+    TEST_ASSERT_TRUE(test_wait_for([&]() { return p.ran; }, milliseconds(100)));
+    TEST_ASSERT_TRUE(
+        test_wait_for([&]() { return scheduler::get_threads_count() == count; }, milliseconds(100)));
+}
+
+#endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+
+#endif // TEST_THREAD_RETURN
 } // namespace
 
 TEST_GROUP(thread)
@@ -300,5 +391,15 @@ TEST_GROUP(thread)
     RUN_TEST(test_priority_roundtrip);
 #if (configUSE_TASK_NOTIFICATIONS == 1)
     RUN_TEST(test_notifier_reports_previous_value);
+#endif
+#if TEST_THREAD_RETURN
+    RUN_TEST(test_return_from_function);
+    RUN_TEST(test_member_function_returns);
+#ifdef configTHREAD_EXIT_CONDITION_INDEX
+    RUN_TEST(test_join_returning_thread);
+#endif
+#if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
+    RUN_TEST(test_dynamic_thread_returns);
+#endif
 #endif
 }

@@ -146,14 +146,17 @@ foreach(variant IN LISTS FREERTOS_MCPP_TEST_VARIANTS)
         ${library_sources}
         ${runtime_test_sources}
         host/platform_host.cpp
+        host/task_return_shim.c
     )
     target_include_directories(runtime_test_${variant} PRIVATE
         "${FREERTOS_MCPP_ROOT}/include" common)
     target_link_libraries(runtime_test_${variant} PRIVATE ${kernel_target} unity)
     target_compile_options(runtime_test_${variant} PRIVATE ${warning_flags} ${embedded_flags})
-    # emulates an interrupt mask register for the tests (tests/host/port_shim.c)
+    # emulates an interrupt mask register for the tests (tests/host/port_shim.c),
+    # and returns from task functions to configTASK_RETURN_ADDRESS (tests/host/task_return_shim.c)
     target_link_options(runtime_test_${variant} PRIVATE
-        -Wl,--wrap=xPortSetInterruptMask,--wrap=vPortClearInterruptMask)
+        -Wl,--wrap=xPortSetInterruptMask,--wrap=vPortClearInterruptMask
+        -Wl,--wrap=pxPortInitialiseStack)
     set_target_properties(runtime_test_${variant} PROPERTIES
         CXX_STANDARD ${std} CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     add_test(NAME runtime_test_${variant} COMMAND runtime_test_${variant})

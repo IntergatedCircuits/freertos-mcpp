@@ -31,6 +31,15 @@ constexpr freertos::thread::state ENDED = freertos::thread::state::terminated;
 constexpr freertos::thread::state ENDED = freertos::thread::state::suspended;
 #endif
 
+/// @brief  Whether threads can end by returning from their function, through
+///         configTASK_RETURN_ADDRESS. ESP-IDF's ports don't use it; the host's POSIX port
+///         doesn't either, and tests/host/task_return_shim.c adds it.
+#if defined(configTASK_RETURN_ADDRESS) && !ESP_PLATFORM
+#define TEST_THREAD_RETURN 1
+#else
+#define TEST_THREAD_RETURN 0
+#endif
+
 /// @brief  Tolerance for upper bounds on timing, in ticks (lower bounds are exact).
 constexpr freertos::tick_timer::rep TEST_TICK_SLACK = 20;
 
