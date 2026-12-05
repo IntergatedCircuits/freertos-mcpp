@@ -73,7 +73,9 @@ long xPortIsInsideInterrupt(void);
 #define INCLUDE_xTaskGetCurrentTaskHandle       1
 #define INCLUDE_eTaskGetState                   1
 #define INCLUDE_xTaskResumeFromISR              1
+#ifndef INCLUDE_xSemaphoreGetMutexHolder
 #define INCLUDE_xSemaphoreGetMutexHolder        1
+#endif
 #define INCLUDE_xTimerPendFunctionCall          configUSE_TIMERS
 #define INCLUDE_xTimerGetTimerDaemonTaskHandle  configUSE_TIMERS
 

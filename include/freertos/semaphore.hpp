@@ -64,8 +64,10 @@ class semaphore : protected queue
     // empty constructor is used by mutexes, since the underlying API create calls differ
     semaphore() {}
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     // only for mutexes
     thread* get_mutex_holder() const;
+#endif
 
 #if (configUSE_COUNTING_SEMAPHORES == 1)
 

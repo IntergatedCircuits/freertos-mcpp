@@ -73,6 +73,8 @@ bool semaphore::give(count_type update)
     }
 }
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
+
 thread* semaphore::get_mutex_holder() const
 {
     if (!this_cpu::is_in_isr())
@@ -84,6 +86,8 @@ thread* semaphore::get_mutex_holder() const
         return reinterpret_cast<thread*>(xSemaphoreGetMutexHolderFromISR(handle()));
     }
 }
+
+#endif // (INCLUDE_xSemaphoreGetMutexHolder == 1)
 
 #if (configUSE_COUNTING_SEMAPHORES == 1)
 

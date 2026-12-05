@@ -198,7 +198,7 @@ void test_make_thread()
 
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)
 
-#if (configUSE_MUTEXES == 1)
+#if (configUSE_MUTEXES == 1) && (INCLUDE_xSemaphoreGetMutexHolder == 1)
 
 void lock_and_wait(mutex* m)
 {
@@ -226,7 +226,7 @@ void test_mutex_owner()
     test_reap_threads();
 }
 
-#endif // (configUSE_MUTEXES == 1)
+#endif // (configUSE_MUTEXES == 1) && (INCLUDE_xSemaphoreGetMutexHolder == 1)
 
 void test_priority_roundtrip()
 {
@@ -294,7 +294,7 @@ TEST_GROUP(thread)
 #if (configSUPPORT_DYNAMIC_ALLOCATION == 1)
     RUN_TEST(test_make_thread);
 #endif
-#if (configUSE_MUTEXES == 1)
+#if (configUSE_MUTEXES == 1) && (INCLUDE_xSemaphoreGetMutexHolder == 1)
     RUN_TEST(test_mutex_owner);
 #endif
     RUN_TEST(test_priority_roundtrip);

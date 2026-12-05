@@ -16,8 +16,11 @@ void mutex::unlock()
 {
     configASSERT(!this_cpu::is_in_isr());
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     // the same thread must unlock the mutex that has locked it
+    // (the kernel's priority disinheritance also checks this)
     configASSERT(get_locking_thread() == thread::get_current());
+#endif
 
     semaphore::release();
 }
@@ -38,8 +41,11 @@ void recursive_mutex::unlock()
 {
     configASSERT(!this_cpu::is_in_isr());
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     // the same thread must unlock the mutex that has locked it
+    // (the kernel's priority disinheritance also checks this)
     configASSERT(get_locking_thread() == thread::get_current());
+#endif
 
     xSemaphoreGiveRecursive(handle());
 }

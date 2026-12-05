@@ -355,7 +355,9 @@ void use_mutex(Mutex& m)
     (void)m.try_lock();
     (void)m.try_lock_for(rel_time);
     (void)m.try_lock_until(tick_timer::now() + rel_time);
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     (void)m.get_locking_thread();
+#endif
     m.unlock();
 
     {

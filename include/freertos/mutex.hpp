@@ -46,10 +46,13 @@ class mutex : protected semaphore
         return semaphore::try_acquire_until(abs_time);
     }
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     /// @brief  Function to observe the mutex's current locking thread.
     /// @return The mutex's current holder thread, or nullptr if the mutex is unlocked
     /// @remark Thread and ISR context callable
+    /// @note   Needs @c INCLUDE_xSemaphoreGetMutexHolder
     MCPP_NODISCARD inline thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
+#endif
 
     /// @brief  Constructs a mutex statically.
     mutex();
@@ -99,10 +102,13 @@ class recursive_mutex : protected semaphore
         return try_lock_for(duration_until(abs_time));
     }
 
+#if (INCLUDE_xSemaphoreGetMutexHolder == 1)
     /// @brief  Function to observe the mutex's current locking thread.
     /// @return The mutex's current holder thread, or nullptr if the mutex is unlocked
     /// @remark Thread and ISR context callable
+    /// @note   Needs @c INCLUDE_xSemaphoreGetMutexHolder
     MCPP_NODISCARD inline thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
+#endif
 
     /// @brief  Constructs a recursive mutex statically.
     recursive_mutex();
