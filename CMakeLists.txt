@@ -26,6 +26,15 @@ elseif (MCUX_SDK_PROJECT_NAME)
     if (CONFIG_FREERTOS_MCPP_SHIM)
         mcux_add_include(INCLUDES include)
         mcux_add_source(SOURCES ${SHIM_SOURCES})
+        if (CONFIG_FREERTOS_MCPP_RUNTIME_STATS_TIMER)
+            mcux_add_source(SOURCES src/helpers/runtime_stats_timer.c)
+        endif()
+        if (CONFIG_FREERTOS_MCPP_THREAD_RETURN OR CONFIG_FREERTOS_MCPP_RUNTIME_STATS_TIMER)
+            # the generated FreeRTOSConfig_Gen.h names library functions, the kernel's
+            # C sources need their declarations
+            mcux_add_source(PREINCLUDE TRUE PREINCLUDE_TYPE c_include
+                SOURCES mcux/freertos_mcpp_port.h)
+        endif()
     endif()
 else()
     # Generic CMake projects, e.g. STM32CubeMX generated ones, or with the upstream FreeRTOS-Kernel:

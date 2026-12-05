@@ -1,11 +1,75 @@
 menuconfig FREERTOS_MCPP_SHIM
 	bool "FreeRTOS C++ shim library"
 	depends on MCUX_COMPONENT_middleware.freertos-kernel
-    select configSUPPORT_STATIC_ALLOCATION if MCUX_PRJSEG_middleware.freertos-kernel.generated_config
-    imply configKERNEL_PROVIDED_STATIC_MEMORY
+	select configSUPPORT_STATIC_ALLOCATION if MCUX_PRJSEG_middleware.freertos-kernel.generated_config
+	imply configKERNEL_PROVIDED_STATIC_MEMORY
 	help
 	  Enable the FreeRTOS C++ shim library.
 
 if FREERTOS_MCPP_SHIM
+
+# The options below add settings to the generated FreeRTOSConfig_Gen.h,
+# so they need MCUX_PRJSEG_middleware.freertos-kernel.generated_config.
+# With an application provided FreeRTOSConfig.h, set the same macros there instead
+# (see the README).
+
+config FREERTOS_MCPP_THREAD_JOIN
+	bool "Thread exit signalling (thread::join)"
+	depends on MCUX_PRJSEG_middleware.freertos-kernel.generated_config
+	help
+	  Defines configTHREAD_EXIT_CONDITION_INDEX, which reserves a thread local
+	  storage pointer for signalling the end of a thread. This enables
+	  thread::join(), and reports a static_thread that ended by itself as terminated.
+
+config FREERTOS_MCPP_THREAD_RETURN
+	def_bool configTASK_RETURN_ADDRESS = "vTaskExitHandler"
+	depends on MCUX_PRJSEG_middleware.freertos-kernel.generated_config
+	help
+	  Set when threads may end by returning from their function, which requires
+	  CONFIG_configTASK_RETURN_ADDRESS="vTaskExitHandler" (the FreeRTOS kernel's
+	  Kconfig sets its default first, so this library can't change it).
+	  The build then declares vTaskExitHandler() for the kernel port.
+
+comment "Threads end by returning only with CONFIG_configTASK_RETURN_ADDRESS=\"vTaskExitHandler\""
+	depends on MCUX_PRJSEG_middleware.freertos-kernel.generated_config && !FREERTOS_MCPP_THREAD_RETURN
+
+config FREERTOS_MCPP_RUNTIME_STATS_TIMER
+	bool "SysTick based runtime statistics timer (Cortex-M)"
+	depends on MCUX_PRJSEG_middleware.freertos-kernel.generated_config
+	select configGENERATE_RUN_TIME_STATS
+	help
+	  Builds src/helpers/runtime_stats_timer.c, which derives the runtime
+	  statistics counter from SysTick and the tick count, without a dedicated
+	  hardware timer, and sets the FreeRTOS run time stats macros to use it.
+
+# The menu title names the generated header that these macros are written to.
+menu "FreeRTOS C++ shim configuration (FreeRTOSConfig_Gen.h)"
+	depends on FREERTOS_MCPP_THREAD_JOIN || FREERTOS_MCPP_RUNTIME_STATS_TIMER
+
+config configTHREAD_EXIT_CONDITION_INDEX
+	int "configTHREAD_EXIT_CONDITION_INDEX"
+	depends on FREERTOS_MCPP_THREAD_JOIN
+	range 0 configNUM_THREAD_LOCAL_STORAGE_POINTERS
+	default 0
+	help
+	  No prefix in generated macro
+	  The thread local storage pointer index reserved for the library,
+	  must be lower than configNUM_THREAD_LOCAL_STORAGE_POINTERS.
+
+config portCONFIGURE_TIMER_FOR_RUN_TIME_STATS
+	string
+	depends on FREERTOS_MCPP_RUNTIME_STATS_TIMER
+	default "ConfigureTimerForRunTimeStats"
+	help
+	  No prefix in generated macro
+
+config portGET_RUN_TIME_COUNTER_VALUE
+	string
+	depends on FREERTOS_MCPP_RUNTIME_STATS_TIMER
+	default "GetRuntimeCounterValueFromISR"
+	help
+	  No prefix in generated macro
+
+endmenu
 
 endif # FREERTOS_MCPP_SHIM
