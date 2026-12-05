@@ -16,6 +16,12 @@ extern "C" void vTaskExitHandler(void)
 }
 
 #ifdef configTASK_RETURN_ADDRESS
+/// @brief  The ports' default return address, which the MCUXpresso SDK's generated
+///         FreeRTOSConfig_Gen.h names explicitly. Threads must not return then,
+///         as if configTASK_RETURN_ADDRESS wasn't defined. Only compared at compile time,
+///         never referenced (it's static in the port).
+extern "C" void prvTaskExitError(void);
+
 namespace
 {
 constexpr bool same_function(void (*a)(void), void (*b)(void))
@@ -23,7 +29,8 @@ constexpr bool same_function(void (*a)(void), void (*b)(void))
     return a == b;
 }
 } // namespace
-static_assert(same_function(&configTASK_RETURN_ADDRESS, &vTaskExitHandler),
+static_assert(same_function(&configTASK_RETURN_ADDRESS, &vTaskExitHandler) ||
+                  same_function(&configTASK_RETURN_ADDRESS, &prvTaskExitError),
               "Ensure that FreeRTOSConfig.h contains: "
               "#define configTASK_RETURN_ADDRESS vTaskExitHandler");
 #endif
