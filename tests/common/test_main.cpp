@@ -62,6 +62,7 @@ int main()
 {
     start_runner();
     freertos::scheduler::start();
+    return test_result();
 }
 
 #endif

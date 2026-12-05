@@ -59,7 +59,12 @@ void test_isr_run(F& fn)
 int test_interrupts_masked();
 
 /// @brief  Reports the result and terminates the run.
+///         On host, it ends the scheduler, and main() returns @ref test_result().
 [[noreturn]] void test_exit(int failures);
+
+/// @brief  The result that main() returns after the scheduler has ended (host only).
+/// @return EXIT_SUCCESS if all tests passed, EXIT_FAILURE otherwise
+int test_result();
 
 /// @brief  Lets the idle task clean up the dynamic threads that have ended by themselves.
 ///         (Static threads don't need it: their objects delete them.)

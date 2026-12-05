@@ -26,6 +26,7 @@ SemaphoreHandle_t request;
 SemaphoreHandle_t done;
 void (*volatile isr_fn)(void*);
 void* volatile isr_arg;
+int exit_status = EXIT_FAILURE;
 
 void isr_thread(void*)
 {
@@ -75,5 +76,16 @@ int test_interrupts_masked()
 void test_exit(int failures)
 {
     std::fflush(stdout);
-    std::_Exit(failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE);
+    exit_status = (failures == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+
+    // scheduler::start() returns to main(); this thread waits to be deleted
+    vTaskEndScheduler();
+    for (;;)
+    {
+    }
+}
+
+int test_result()
+{
+    return exit_status;
 }

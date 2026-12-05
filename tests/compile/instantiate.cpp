@@ -152,7 +152,7 @@ void use_scheduler()
     lock_guard<scheduler::critical_section> lock(cs);
 }
 
-[[noreturn]] void use_scheduler_start()
+void use_scheduler_start()
 {
     scheduler::start();
 }

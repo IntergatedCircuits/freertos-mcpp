@@ -19,9 +19,15 @@ class scheduler
         running = 2
     };
 
-    /// @brief  Starts the scheduler. This function doesn't return.
+    /// @brief  Starts the scheduler. Doesn't return while the scheduler runs.
+    /// @note   Returns only in two cases:
+    ///         - the idle or timer service task couldn't be created
+    ///           (the kernel asserts on this when configASSERT is defined)
+    ///         - a thread called vTaskEndScheduler(), which simulator ports such as
+    ///           POSIX support. The application must then delete the threads that are left.
+    ///         Code that needs a non-returning call wraps it: `scheduler::start(); for (;;) {}`
     /// @remark Thread context callable
-    [[noreturn]] static void start();
+    static void start();
 
     /// @brief  Reads the current state of the scheduler.
     /// @return The current state of the scheduler

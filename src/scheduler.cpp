@@ -17,16 +17,9 @@ static_assert(taskSCHEDULER_NOT_STARTED ==
 static_assert(taskSCHEDULER_RUNNING == static_cast<::BaseType_t>(scheduler::state::running),
               "These values must match!");
 
-[[noreturn]] void scheduler::start()
+void scheduler::start()
 {
     vTaskStartScheduler();
-
-    // only returns if the idle or timer service task couldn't be created,
-    // or if the port supports vTaskEndScheduler() and it was called
-    configASSERT(false);
-    for (;;)
-    {
-    }
 }
 
 size_t scheduler::get_threads_count()
