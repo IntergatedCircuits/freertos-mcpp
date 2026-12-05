@@ -264,7 +264,9 @@ thread::state thread::get_state() const
         case eTaskState::eSuspended:
 #ifdef configTHREAD_EXIT_CONDITION_INDEX
             // a static_thread that has ended by itself stays suspended until its object is
-            // destroyed
+            // destroyed. Before it suspends itself (after signal_exit(), or when resume()
+            // made it ready again) its kernel state is reported instead: checking the
+            // exit marker before the kernel state would report it as terminated right away.
             s = (get_exit_condition() == exited_marker()) ? state::terminated : state::suspended;
 #else
             s = state::suspended;

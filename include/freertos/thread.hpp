@@ -68,6 +68,10 @@ using notify_value = std::uint32_t;
 /// - @ref get_state reports a thread that ended by itself as @c terminated
 ///   if @c configTHREAD_EXIT_CONDITION_INDEX is defined, and as @c suspended otherwise.
 ///   @ref resume doesn't restart it.
+///   Until the thread has suspended itself, @ref get_state reports the kernel's state
+///   (typically @c ready), not the above: right after @ref join returns, since the
+///   thread signals its exit before it suspends, and after @ref resume, which makes it
+///   ready until it runs and suspends again. @ref joinable is false from the exit signal on.
 /// - Destroying the object of a running thread stops it where it is: it doesn't
 ///   release the mutexes or other resources the thread holds. Prefer making the
 ///   thread end, and @ref join it, before destroying its object.
@@ -178,6 +182,9 @@ class thread : private ::StaticTask_t
     /// @brief  Reads the current state of the thread.
     /// @return The current state of the thread
     /// @remark Thread context callable
+    /// @note   A thread that ended by itself is reported as ended only once it has
+    ///         suspended itself; until then (e.g. right after @ref join returns, or after
+    ///         @ref resume) its kernel state is reported, see @ref thread.
     MCPP_NODISCARD state get_state() const;
 
     /// @brief  Returns the currently executing thread.
