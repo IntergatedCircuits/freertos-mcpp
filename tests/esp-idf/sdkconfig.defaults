@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# the checks in tests/compile and the timing in tests/common assume a 1 kHz tick
+CONFIG_FREERTOS_HZ=1000
+# configTHREAD_EXIT_CONDITION_INDEX=1 (see CMakeLists.txt), index 0 is the pthread component's
+CONFIG_FREERTOS_THREAD_LOCAL_STORAGE_POINTERS=2
+# the indexed notification API
+CONFIG_FREERTOS_TASK_NOTIFICATION_ARRAY_ENTRIES=3
+# test_isr_run() runs its callbacks from the esp_timer interrupt
+CONFIG_ESP_TIMER_SUPPORTS_ISR_DISPATCH_METHOD=y
+# the SMP tests keep a core busy, starving its idle task
+CONFIG_ESP_TASK_WDT_INIT=n
+# an assert prints its location and halts, so the QEMU runner sees it
+CONFIG_ESP_SYSTEM_PANIC_PRINT_HALT=y
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=y
+# the Unity menu runner isn't used, test_main.cpp runs the groups
+CONFIG_UNITY_ENABLE_IDF_TEST_RUNNER=n
+# a flash size that QEMU's image accepts
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

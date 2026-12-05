@@ -1,0 +1,74 @@
+name: esp-idf
+
+on:
+  push:
+  pull_request:
+
+# the jobs only check out and build: no write access to the repository
+permissions:
+  contents: read
+
+jobs:
+  # runs the common test suite on Espressif's QEMU, for every supported ESP-IDF release
+  qemu:
+    name: ${{ matrix.idf }} ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf:
+          #- release-v5.5
+          #- release-v6.0
+          - release-v6.1
+        target:
+          - esp32 # dual-core Xtensa (SMP)
+          - esp32c3 # single-core RISC-V
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the component's name is its directory's name, which the test app requires
+          path: freertos-mcpp
+
+      - name: Build
+        working-directory: freertos-mcpp
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          B="$PWD/build/esp-idf/${{ matrix.target }}"
+          idf.py -C tests/esp-idf -B "$B" -DSDKCONFIG="$B/sdkconfig" set-target ${{ matrix.target }} build
+
+      - name: Test on QEMU
+        working-directory: freertos-mcpp
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tests/esp-idf/run_qemu.py "build/esp-idf/${{ matrix.target }}" --timeout 600
+
+  # builds the library and the tests at the oldest supported C++ standards
+  # (ESP-IDF's own default is newer)
+  cxx-standard:
+    name: ${{ matrix.idf }} esp32 C++${{ matrix.std }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [release-v6.1]
+        std: [14, 17]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: freertos-mcpp
+
+      - name: Build
+        working-directory: freertos-mcpp
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          B="$PWD/build/esp-idf/esp32-cxx${{ matrix.std }}"
+          idf.py -C tests/esp-idf -B "$B" -DSDKCONFIG="$B/sdkconfig" \
+            -DFREERTOS_MCPP_CXX_STANDARD=${{ matrix.std }} set-target esp32 build

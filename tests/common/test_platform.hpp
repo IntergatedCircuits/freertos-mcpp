@@ -11,6 +11,13 @@
 #endif
 constexpr std::size_t TEST_STACK_SIZE = TEST_STACK_SIZE_BYTES;
 
+/// @brief  Stack size of the test runner thread. The tests allocate thread objects
+///         (with their stacks) on the runner's stack.
+#ifndef TEST_RUNNER_STACK_SIZE_BYTES
+#define TEST_RUNNER_STACK_SIZE_BYTES (8 * TEST_STACK_SIZE_BYTES)
+#endif
+constexpr std::size_t TEST_RUNNER_STACK_SIZE = TEST_RUNNER_STACK_SIZE_BYTES;
+
 /// @brief  Priority of the test runner thread. The (emulated) ISR context is at the top
 ///         priority, one priority level is left between them for tests, and the timer
 ///         service thread is below the runner.
@@ -29,6 +36,12 @@ constexpr freertos::tick_timer::rep TEST_TICK_SLACK = 20;
 
 /// @brief  Sets up the console and clocks, before the scheduler starts.
 void test_platform_init();
+
+/// @brief  Selects the core that the threads created from now on run on (SMP only).
+///         The tests run with every thread on the runner's core, so the thread ordering
+///         is the same as on a single core; @ref TEST_ANY_CORE lets the kernel choose.
+constexpr int TEST_ANY_CORE = -1;
+void test_set_thread_core(int core);
 
 /// @brief  Runs a function in (real or emulated) interrupt context, and waits for it to return.
 ///         Call it from the test runner thread only.

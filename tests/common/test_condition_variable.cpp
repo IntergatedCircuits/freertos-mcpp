@@ -170,7 +170,7 @@ void test_wait_for_timeout()
     TEST_ASSERT_TRUE(lock.owns_lock());
 
     TEST_ASSERT_FALSE(cv.wait_for(lock, milliseconds(5), []() { return false; }));
-    TEST_ASSERT_TRUE(cv.wait_for(lock, infinity, []() { return true; }));
+    TEST_ASSERT_TRUE(cv.wait_for(lock, freertos::infinity, []() { return true; }));
 }
 } // namespace
 

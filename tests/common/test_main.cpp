@@ -11,6 +11,10 @@ std::size_t thread_count_at_start;
 
 void runner(void*)
 {
+    // the threads that ended during startup (e.g. ESP-IDF's main task) mustn't count as
+    // left behind by the first test
+    test_reap_threads();
+
     UNITY_BEGIN();
     for (const test_group* group = test_group::first(); group != nullptr; group = group->next())
     {
@@ -33,11 +37,31 @@ extern "C" void tearDown(void)
                               "the test left threads behind");
 }
 
-int main()
+namespace
+{
+void start_runner()
 {
     test_platform_init();
 
-    static freertos::static_thread<TEST_STACK_SIZE> runner_thread(&runner, nullptr,
-                                                                  TEST_RUNNER_PRIORITY, "runner");
+    static freertos::static_thread<TEST_RUNNER_STACK_SIZE> runner_thread(
+        &runner, nullptr, TEST_RUNNER_PRIORITY, "runner");
+}
+} // namespace
+
+#if ESP_PLATFORM
+
+// the scheduler is already running
+extern "C" void app_main(void)
+{
+    start_runner();
+}
+
+#else
+
+int main()
+{
+    start_runner();
     freertos::scheduler::start();
 }
+
+#endif

@@ -15,7 +15,10 @@ while simplifying its use by a new API that closely follows the C++ standard cla
 ## Compatibility
 
 * C++14 and above
-* [ESP-IDF][ESP-IDF] platform supported (simply add it to `EXTRA_COMPONENT_DIRS`, or submodule it into `{project}/components`)
+* [ESP-IDF][ESP-IDF] platform supported (simply add it to `EXTRA_COMPONENT_DIRS`, or submodule it into `{project}/components`),
+  every ESP-IDF release that Espressif supports from v5.5 on (currently v5.5, v6.0 and v6.1, see the
+  [support policy](https://github.com/espressif/esp-idf/blob/master/SUPPORT_POLICY.md)),
+  with single-core and SMP targets
 * [MCUXpresso SDK][MCUXpresso] supported (as a west module, drop-in, see [mcux/Kconfig](./mcux/Kconfig))
 
 ## Porting
@@ -49,6 +52,21 @@ see below:
 
 ```
 
+On ESP-IDF, `FreeRTOSConfig.h` belongs to the framework. Static allocation is already enabled,
+and threads can't end by returning (ESP-IDF's ports don't use `configTASK_RETURN_ADDRESS`,
+and their task wrapper aborts), so end them with `freertos::this_thread::terminate()`. For `thread::join`, define the exit condition index
+for the whole build, in the project's `CMakeLists.txt` before `project()`, and leave
+index 0 to the pthread component:
+
+```cmake
+idf_build_set_property(COMPILE_DEFINITIONS "configTHREAD_EXIT_CONDITION_INDEX=1" APPEND)
+```
+
+```ini
+# sdkconfig.defaults
+CONFIG_FREERTOS_THREAD_LOCAL_STORAGE_POINTERS=2
+```
+
 In addition to the C++ wrappers, `src/helpers/runtime_stats_timer.c` is an optional
 zero-cost runtime statistics timer for Cortex-M architectures, which derives the counter
 from SysTick (see the file for the `FreeRTOSConfig.h` settings it needs).
@@ -74,6 +92,10 @@ freertos::pend_call(w, freertos::member<&worker::on_event>, 42);
 // C++14
 freertos::static_thread<1024> t14(w, freertos::member_function<decltype(&worker::run), &worker::run>{});
 ```
+
+`freertos::infinity` shares its name with the `infinity()` function that some C libraries'
+`<math.h>` declares (e.g. picolibc in ESP-IDF v6), so code that has `using namespace freertos;`
+should write `freertos::infinity`.
 
 ### Interrupt context
 
@@ -104,6 +126,17 @@ by a top priority thread.
 cmake -S tests -B build/tests -G Ninja
 cmake --build build/tests
 ctest --test-dir build/tests
+```
+
+The ESP-IDF test app in [tests/esp-idf](./tests/esp-idf) runs the same suite on the target,
+with interrupt context from the `esp_timer` interrupt, and builds the header and instantiation checks
+with the ESP-IDF toolchain. On `esp32` it also runs multi-core cases. CI runs it on
+Espressif's QEMU for `esp32` and `esp32c3`, with every supported ESP-IDF release:
+
+```sh
+# in an ESP-IDF environment, e.g. the espressif/idf container image
+idf.py -C tests/esp-idf -B $PWD/build/esp-idf/esp32 -DSDKCONFIG=$PWD/build/esp-idf/esp32/sdkconfig set-target esp32 build
+python tests/esp-idf/run_qemu.py build/esp-idf/esp32
 ```
 
 [FreeRTOS]: https://www.freertos.org/

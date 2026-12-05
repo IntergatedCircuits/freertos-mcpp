@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# the jobs only check out and build: no write access to the repository
+permissions:
+  contents: read
+
 jobs:
   build-check:
     runs-on: ubuntu-latest

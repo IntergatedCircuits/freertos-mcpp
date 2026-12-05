@@ -65,7 +65,9 @@ allocation get_allocation(TaskHandle_t task)
 #if (configSUPPORT_DYNAMIC_ALLOCATION == 0)
     (void)task;
     return allocation::static_tcb;
-#elif (configSUPPORT_STATIC_ALLOCATION == 1) && (tskKERNEL_VERSION_MAJOR >= 11)
+#elif (configSUPPORT_STATIC_ALLOCATION == 1) &&                                                    \
+    ((tskKERNEL_VERSION_MAJOR >= 11) || defined(ESP_PLATFORM))
+    // ESP-IDF's V10.5.1 kernel has it too, with the same semantics
     StackType_t* stack = nullptr;
     StaticTask_t* tcb = nullptr;
     // returns pdTRUE with a null TCB if only the stack is static

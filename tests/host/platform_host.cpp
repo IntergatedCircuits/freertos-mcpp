@@ -54,6 +54,11 @@ void test_platform_init()
                                                         freertos::thread::priority::max(), "isr");
 }
 
+void test_set_thread_core(int)
+{
+    // single core
+}
+
 void test_isr_run(void (*fn)(void*), void* arg)
 {
     isr_fn = fn;
