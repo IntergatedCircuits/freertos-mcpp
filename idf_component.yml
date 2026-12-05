@@ -1,4 +1,23 @@
-version: "0.1.0"
-description: "FreeRTOS C++ wrappers for ESP-IDF"
+# ESP Component Registry manifest: https://components.espressif.com/
+# The version comes from the release tag (see .github/workflows/release.yml), not from here.
+description: "FreeRTOS C++ wrappers, following the C++ standard thread support library"
 url: "https://github.com/IntergatedCircuits/freertos-mcpp"
+repository: "https://github.com/IntergatedCircuits/freertos-mcpp.git"
+documentation: "https://github.com/IntergatedCircuits/freertos-mcpp#readme"
+issues: "https://github.com/IntergatedCircuits/freertos-mcpp/issues"
 license: "MIT"
+tags:
+  - freertos
+  - cpp
+  - rtos
+dependencies:
+  idf: ">=5.5"
+files:
+  # only what an ESP-IDF project builds: the component's CMakeLists.txt, Kconfig, include/ and src/
+  exclude:
+    - ".github/**/*"
+    - "mcux/**/*"
+    - "tests/**/*"
+    - "CR-*.md"
+    - ".clang-format"
+    - "west.yml"

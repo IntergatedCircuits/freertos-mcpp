@@ -1,0 +1,37 @@
+name: release
+
+# Publishes the component to the ESP Component Registry (https://components.espressif.com/)
+# when a version tag is pushed, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tag is the component's version: registry versions can't be replaced or reused.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+
+permissions:
+  contents: read
+
+jobs:
+  # the release must pass the ESP-IDF tests at the tagged commit
+  test:
+    uses: ./.github/workflows/esp-idf.yml
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: esp-component-registry
+    permissions:
+      contents: read
+      # authenticates the upload through the registry's trusted uploader (GitHub OIDC),
+      # no API token secret is needed
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload to the ESP Component Registry
+        uses: espressif/upload-components-ci-action@v2
+        with:
+          components: "freertos-mcpp:."
+          namespace: "intergatedcircuits"
+          version: ${{ github.ref_name }}

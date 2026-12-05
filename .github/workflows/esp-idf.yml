@@ -3,6 +3,8 @@ name: esp-idf
 on:
   push:
   pull_request:
+  # the release workflow runs these before publishing
+  workflow_call:
 
 # the jobs only check out and build: no write access to the repository
 permissions:

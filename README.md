@@ -67,9 +67,16 @@ then check the [configuration](#configuration).
 
 Every ESP-IDF release that Espressif supports from v5.5 on (currently v5.5, v6.0 and v6.1, see the
 [support policy](https://github.com/espressif/esp-idf/blob/master/SUPPORT_POLICY.md)),
-on single-core and SMP targets. The library is a component: add it to `EXTRA_COMPONENT_DIRS`,
-or put it (e.g. as a git submodule) into the project's `components` directory,
-then add `freertos-mcpp` to your component's `REQUIRES`.
+on single-core and SMP targets. The library is a component in the
+[ESP Component Registry](https://components.espressif.com/components/intergatedcircuits/freertos-mcpp),
+add it to your project with:
+
+```sh
+idf.py add-dependency "intergatedcircuits/freertos-mcpp"
+```
+
+Or add it to `EXTRA_COMPONENT_DIRS`, or put it (e.g. as a git submodule) into the project's
+`components` directory. Then add `freertos-mcpp` to your component's `REQUIRES`.
 
 ### MCUXpresso SDK
 
