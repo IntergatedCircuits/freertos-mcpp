@@ -9,6 +9,17 @@
 #include <bit>
 #endif
 
+/// @brief  Marks a query or try function, whose result must be used (C++17 and later).
+///         Cast the result to void where it is ignored on purpose.
+#if (__cplusplus >= 201703L) && defined(__has_cpp_attribute)
+#if __has_cpp_attribute(nodiscard)
+#define MCPP_NODISCARD [[nodiscard]]
+#endif
+#endif
+#ifndef MCPP_NODISCARD
+#define MCPP_NODISCARD
+#endif
+
 namespace freertos
 {
 template <typename _Mutex>

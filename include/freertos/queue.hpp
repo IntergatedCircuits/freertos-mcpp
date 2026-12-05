@@ -24,22 +24,22 @@ class queue : protected ::StaticQueue_t
     /// @brief  The current occupied size of the queue.
     /// @return The number of elements in the queue
     /// @remark Thread and ISR context callable
-    size_type size() const;
+    MCPP_NODISCARD size_type size() const;
 
     /// @brief  The current free size of the queue.
     /// @return The number of available spaces in the queue
     /// @remark Thread context callable
-    size_type available() const;
+    MCPP_NODISCARD size_type available() const;
 
     /// @brief  Determines if the queue is currently full.
     /// @return True if the queue is full, false otherwise
     /// @remark Thread and ISR context callable
-    bool full() const;
+    MCPP_NODISCARD bool full() const;
 
     /// @brief  Determines if the queue is currently empty.
     /// @return True if the queue is empty, false otherwise
     /// @remark Thread and ISR context callable
-    bool empty() const;
+    MCPP_NODISCARD bool empty() const;
 
     /// @brief  Flushes the queue, resetting it to it's initial empty state.
     /// @remark Thread context callable
@@ -78,14 +78,14 @@ class imessage_queue : public queue
                   "the queue copies elements bytewise, so they must be trivially copyable");
 
     /// @brief  Size of the elements stored in the queue.
-    static constexpr size_type elem_size() { return sizeof(value_type); }
+    MCPP_NODISCARD static constexpr size_type elem_size() { return sizeof(value_type); }
 
     /// @brief  Pushes a new value to the front of the queue.
     /// @param  value: the new value to copy
     /// @param  waittime: duration to wait for the queue to have available space
     /// @return true if successful, false if the queue is full
     /// @remark Thread and ISR context callable (ISR only with no waittime)
-    bool push_front(const value_type& value,
+    MCPP_NODISCARD bool push_front(const value_type& value,
                     tick_timer::duration waittime = tick_timer::duration(0))
     {
         return queue::push_front(reinterpret_cast<void*>(const_cast<value_type*>(&value)),
@@ -97,7 +97,7 @@ class imessage_queue : public queue
     /// @param  waittime: duration to wait for the queue to have available space
     /// @return true if successful, false if the queue is full
     /// @remark Thread and ISR context callable (ISR only with no waittime)
-    bool push_back(const value_type& value, tick_timer::duration waittime = tick_timer::duration(0))
+    MCPP_NODISCARD bool push_back(const value_type& value, tick_timer::duration waittime = tick_timer::duration(0))
     {
         return queue::push_back(reinterpret_cast<void*>(const_cast<value_type*>(&value)), waittime);
     }
@@ -107,7 +107,7 @@ class imessage_queue : public queue
     /// @param  waittime: duration to wait for the queue to have an available element
     /// @return true if successful, false if the queue is empty
     /// @remark Thread and ISR context callable (ISR only with no waittime)
-    bool peek_front(value_type* value,
+    MCPP_NODISCARD bool peek_front(value_type* value,
                     tick_timer::duration waittime = tick_timer::duration(0)) const
     {
         return queue::peek_front(reinterpret_cast<void*>(value), waittime);
@@ -118,7 +118,7 @@ class imessage_queue : public queue
     /// @param  waittime: duration to wait for the queue to have an available element
     /// @return true if successful, false if the queue is empty
     /// @remark Thread and ISR context callable (ISR only with no waittime)
-    bool pop_front(value_type* value, tick_timer::duration waittime = tick_timer::duration(0))
+    MCPP_NODISCARD bool pop_front(value_type* value, tick_timer::duration waittime = tick_timer::duration(0))
     {
         return queue::pop_front(reinterpret_cast<void*>(value), waittime);
     }
@@ -139,7 +139,7 @@ class message_queue : public imessage_queue<T>
     using size_type = queue::size_type;
 
     /// @brief  Maximum size of the queue.
-    static constexpr size_type max_size() { return MAX_SIZE; }
+    MCPP_NODISCARD static constexpr size_type max_size() { return MAX_SIZE; }
 
     /// @brief  Replaces the current queue element value to a new one,
     ///         or pushes it if the queue is empty.

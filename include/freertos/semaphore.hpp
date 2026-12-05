@@ -23,14 +23,14 @@ class semaphore : protected queue
     /// @brief  Tries to take the semaphore if it is available.
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread and ISR context callable
-    inline bool try_acquire() { return take(tick_timer::duration(0)); }
+    MCPP_NODISCARD inline bool try_acquire() { return take(tick_timer::duration(0)); }
 
     /// @brief  Tries to take the semaphore within the given time duration.
     /// @param  rel_time: duration to wait for the semaphore to become available
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread context callable
     template <class Rep, class Period>
-    inline bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD inline bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
         return take(detail::to_tick_duration(rel_time));
     }
@@ -40,7 +40,7 @@ class semaphore : protected queue
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    inline bool try_acquire_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD inline bool try_acquire_until(const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return try_acquire_for(duration_until(abs_time));
     }
@@ -54,7 +54,7 @@ class semaphore : protected queue
     /// @brief  Function to observe the semaphore's current acquirable count.
     /// @return The semaphore's acquirable count
     /// @remark Thread and ISR context callable
-    inline count_type get_count() const { return queue::size(); }
+    MCPP_NODISCARD inline count_type get_count() const { return queue::size(); }
 
   protected:
     // actual FreeRTOS operations
@@ -83,7 +83,7 @@ class counting_semaphore : public semaphore
 {
   public:
     /// @brief  Maximum value of the internal counter.
-    static constexpr count_type max() { return MAX_VALUE; }
+    MCPP_NODISCARD static constexpr count_type max() { return MAX_VALUE; }
 
     /// @brief  Constructs a counting semaphore statically.
     counting_semaphore(count_type desired = 0) : semaphore(MAX_VALUE, desired) {}
@@ -97,7 +97,7 @@ class binary_semaphore : public semaphore
 {
   public:
     /// @brief  Maximum value of the internal counter.
-    static constexpr count_type max() { return 1; }
+    MCPP_NODISCARD static constexpr count_type max() { return 1; }
 
     /// @brief  Constructs a binary semaphore statically.
     binary_semaphore(count_type desired = 0);

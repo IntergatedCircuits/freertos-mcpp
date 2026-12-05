@@ -46,7 +46,7 @@ namespace this_cpu
 ///         but it could be extended to many targets
 ///         e.g. by checking if the current task's stack is being used
 /// @return true if the current execution context is ISR, false otherwise
-bool is_in_isr();
+MCPP_NODISCARD bool is_in_isr();
 
 } // namespace this_cpu
 } // namespace freertos

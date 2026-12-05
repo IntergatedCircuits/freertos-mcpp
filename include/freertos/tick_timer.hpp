@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <ratio>
 #include <type_traits>
+#include "freertos/stdlib.hpp"
 #if ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
 #else
@@ -37,7 +38,7 @@ class tick_timer
     /// @brief  Wraps the current OS tick count into a clock time point.
     /// @return The current tick count as time_point
     /// @remark Thread and ISR context callable
-    static time_point now();
+    MCPP_NODISCARD static time_point now();
 };
 
 /// @brief  Dedicated @ref tick_timer::duration expression that ensures
@@ -95,7 +96,7 @@ constexpr tick_timer::rep ceil_ticks(const std::chrono::duration<Rep, Period>& r
 /// @param  rel_time: time duration
 /// @return Tick count
 template <class Rep, class Period>
-constexpr tick_timer::rep to_ticks(const std::chrono::duration<Rep, Period>& rel_time)
+MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const std::chrono::duration<Rep, Period>& rel_time)
 {
     using coarser_than_tick =
         std::integral_constant<bool, std::ratio_greater<Period, tick_timer::period>::value>;
@@ -108,7 +109,7 @@ constexpr tick_timer::rep to_ticks(const std::chrono::duration<Rep, Period>& rel
 ///         This is the only conversion that yields an infinite wait, for @ref infinity.
 /// @param  rel_time: time duration in ticks
 /// @return Tick count
-constexpr tick_timer::rep to_ticks(const tick_timer::duration& rel_time)
+MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const tick_timer::duration& rel_time)
 {
     return rel_time.count();
 }
@@ -116,7 +117,7 @@ constexpr tick_timer::rep to_ticks(const tick_timer::duration& rel_time)
 /// @brief  Converts @ref tick_timer::time_point to the underlying tick count.
 /// @param  time: time point from the start of the tick_timer
 /// @return Tick count
-constexpr tick_timer::rep to_ticks(const tick_timer::time_point& time)
+MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const tick_timer::time_point& time)
 {
     return to_ticks(time.time_since_epoch());
 }
@@ -135,7 +136,7 @@ constexpr tick_timer::duration to_tick_duration(const std::chrono::duration<Rep,
 /// @param  abs_time: the deadline
 /// @return The remaining time, or zero if the deadline has passed
 template <class Clock, class Duration>
-inline auto duration_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+MCPP_NODISCARD inline auto duration_until(const std::chrono::time_point<Clock, Duration>& abs_time)
 {
     const auto now = Clock::now();
     using result_type = decltype(abs_time - now);
@@ -148,7 +149,7 @@ inline auto duration_until(const std::chrono::time_point<Clock, Duration>& abs_t
 /// @param  abs_time: the deadline
 /// @return The remaining time, or zero if the deadline has passed
 template <class Duration>
-inline tick_timer::duration
+MCPP_NODISCARD inline tick_timer::duration
 duration_until(const std::chrono::time_point<tick_timer, Duration>& abs_time)
 {
     using signed_rep = typename std::make_signed<tick_timer::rep>::type;

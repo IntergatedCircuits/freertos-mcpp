@@ -64,7 +64,7 @@ class event_group : private ::StaticEventGroup_t
     /// @brief  Reads the current flags status.
     /// @return The currently active flags
     /// @remark Thread and ISR context callable
-    events get() const;
+    MCPP_NODISCARD events get() const;
 
     /// @brief  Sets the provided flags in the condition.
     /// @param  flags: the flags to activate
@@ -91,7 +91,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Rep, class Period>
-    events wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD events wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
         return wait(flags, detail::to_tick_duration(rel_time), true, false);
     }
@@ -103,7 +103,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    events wait_any_until(events flags, const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD events wait_any_until(events flags, const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return wait_any_for(flags, duration_until(abs_time));
     }
@@ -115,7 +115,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Rep, class Period>
-    events wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD events wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
         return wait(flags, detail::to_tick_duration(rel_time), true, true);
     }
@@ -127,7 +127,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    events wait_all_until(events flags, const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD events wait_all_until(events flags, const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return wait_all_for(flags, duration_until(abs_time));
     }
@@ -139,7 +139,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Rep, class Period>
-    events shared_wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD events shared_wait_any_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
         return wait(flags, detail::to_tick_duration(rel_time), false, false);
     }
@@ -151,7 +151,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    events shared_wait_any_until(events flags,
+    MCPP_NODISCARD events shared_wait_any_until(events flags,
                                  const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return shared_wait_any_for(flags, duration_until(abs_time));
@@ -164,7 +164,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Rep, class Period>
-    events shared_wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD events shared_wait_all_for(events flags, const std::chrono::duration<Rep, Period>& rel_time)
     {
         return wait(flags, detail::to_tick_duration(rel_time), false, true);
     }
@@ -176,7 +176,7 @@ class event_group : private ::StaticEventGroup_t
     /// @return the raised flag(s) that caused the activation, or 0 if timed out
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    events shared_wait_all_until(events flags,
+    MCPP_NODISCARD events shared_wait_all_until(events flags,
                                  const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return shared_wait_all_for(flags, duration_until(abs_time));

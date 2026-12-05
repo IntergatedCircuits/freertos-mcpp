@@ -25,25 +25,25 @@ class timed_service : protected ::StaticTimer_t
 
     ~timed_service();
 
-    bool is_active() const;
+    MCPP_NODISCARD bool is_active() const;
 
     bool start(tick_timer::duration waittime = tick_timer::duration(0));
     bool stop(tick_timer::duration waittime = tick_timer::duration(0));
     bool reset(tick_timer::duration waittime = tick_timer::duration(0));
 
-    bool is_reloading() const;
+    MCPP_NODISCARD bool is_reloading() const;
     void set_reloading(bool reloading);
 
-    tick_timer::duration get_period() const;
+    MCPP_NODISCARD tick_timer::duration get_period() const;
     bool set_period(tick_timer::duration new_period,
                     tick_timer::duration waittime = tick_timer::duration(0));
 
-    void* get_owner() const;
+    MCPP_NODISCARD void* get_owner() const;
     void set_owner(void* owner);
 
-    tick_timer::time_point get_trigger_time() const;
+    MCPP_NODISCARD tick_timer::time_point get_trigger_time() const;
 
-    const char* get_name() const;
+    MCPP_NODISCARD const char* get_name() const;
 
     timed_service(function func, void* owner, tick_timer::duration period, bool reloading,
                   const char* name = DEFAULT_NAME);

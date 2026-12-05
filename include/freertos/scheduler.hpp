@@ -26,12 +26,12 @@ class scheduler
     /// @brief  Reads the current state of the scheduler.
     /// @return The current state of the scheduler
     /// @remark Thread context callable
-    static state get_state();
+    MCPP_NODISCARD static state get_state();
 
     /// @brief  Reads the total number of existing threads.
     /// @return The number of threads
     /// @remark Thread context callable
-    static size_t get_threads_count();
+    MCPP_NODISCARD static size_t get_threads_count();
 
     /// @brief  @ref Lockable critical section that manipulates the scheduler's state.
     class critical_section
