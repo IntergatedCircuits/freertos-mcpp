@@ -3,6 +3,12 @@
 #ifndef FREERTOS_MCPP_TEST_RUNNER_HPP
 #define FREERTOS_MCPP_TEST_RUNNER_HPP
 
+#include "freertos/scheduler.hpp"
+
+/// @brief  The scheduler's state when the runner thread was created (test_main.cpp):
+///         before the scheduler started, except on platforms that start it themselves.
+extern freertos::scheduler::state test_scheduler_state_at_init;
+
 class test_group
 {
   public:

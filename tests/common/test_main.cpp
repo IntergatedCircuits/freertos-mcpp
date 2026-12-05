@@ -5,6 +5,8 @@
 #include "test_runner.hpp"
 #include <unity.h>
 
+freertos::scheduler::state test_scheduler_state_at_init;
+
 namespace
 {
 std::size_t thread_count_at_start;
@@ -42,6 +44,7 @@ namespace
 void start_runner()
 {
     test_platform_init();
+    test_scheduler_state_at_init = freertos::scheduler::get_state();
 
     static freertos::static_thread<TEST_RUNNER_STACK_SIZE> runner_thread(
         &runner, nullptr, TEST_RUNNER_PRIORITY, "runner");
