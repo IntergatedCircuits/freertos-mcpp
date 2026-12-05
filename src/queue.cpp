@@ -123,12 +123,14 @@ void queue::replace(void* data)
     {
         bool success = xQueueOverwrite(handle(), data);
         configASSERT(success);
+        (void)success;
     }
     else
     {
         BaseType_t needs_yield = false;
         bool success = xQueueOverwriteFromISR(handle(), data, &needs_yield);
         configASSERT(success);
+        (void)success;
         portYIELD_FROM_ISR(needs_yield);
     }
 }

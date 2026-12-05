@@ -15,6 +15,7 @@ long xPortIsInsideInterrupt(void);
 #ifdef __cplusplus
 }
 #endif
+#ifndef TEST_CONFIG_NO_ASSERT
 #define configASSERT(x)                                                                            \
     do                                                                                             \
     {                                                                                              \
@@ -23,6 +24,7 @@ long xPortIsInsideInterrupt(void);
             test_config_assert(__FILE__, __LINE__);                                                \
         }                                                                                          \
     } while (0)
+#endif
 
 #define configUSE_PREEMPTION                    1
 #define configUSE_TIME_SLICING                  1
