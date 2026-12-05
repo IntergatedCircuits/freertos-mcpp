@@ -44,7 +44,7 @@ class condition_variable_any
     template <class Lock>
     void wait(Lock& lock)
     {
-        (void)wait_for(lock, infinity);
+        (void)wait_for(lock, forever);
     }
 
     /// @brief  Atomically unlocks @ref lock, and blocks the thread
@@ -131,7 +131,7 @@ class condition_variable_any
     template <class Lock, class Rep, class Period, class Pred>
     bool wait_for(Lock& lock, const std::chrono::duration<Rep, Period>& rel_time, Pred pred)
     {
-        if (detail::to_tick_duration(rel_time) == infinity)
+        if (detail::to_tick_duration(rel_time) == forever)
         {
             // the deadline can't be represented
             wait(lock, std::move(pred));

@@ -43,7 +43,12 @@ class tick_timer
 
 /// @brief  Dedicated @ref tick_timer::duration expression that ensures
 ///         infinite wait time on an operation
-constexpr tick_timer::duration infinity{detail::infinite_delay};
+constexpr tick_timer::duration forever{detail::infinite_delay};
+
+/// @deprecated Renamed to @ref forever, as some C libraries' @c <math.h> declares
+///             an @c infinity() function, which makes it ambiguous after
+///             @c using @c namespace @c freertos.
+[[deprecated("renamed to forever")]] constexpr tick_timer::duration infinity = forever;
 
 namespace detail
 {
@@ -91,7 +96,7 @@ constexpr tick_timer::rep ceil_ticks(const std::chrono::duration<Rep, Period>& r
 
 /// @brief  Converts a duration to the underlying tick count.
 ///         The result is rounded up, so a wait lasts at least the given duration,
-///         and it is saturated below @ref infinity, so a finite duration never
+///         and it is saturated below @ref forever, so a finite duration never
 ///         turns into an infinite wait. Negative durations convert to 0.
 /// @param  rel_time: time duration
 /// @return Tick count
@@ -106,7 +111,7 @@ MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const std::chrono::duration<Re
 }
 
 /// @brief  Converts a @ref tick_timer::duration to the underlying tick count.
-///         This is the only conversion that yields an infinite wait, for @ref infinity.
+///         This is the only conversion that yields an infinite wait, for @ref forever.
 /// @param  rel_time: time duration in ticks
 /// @return Tick count
 MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const tick_timer::duration& rel_time)

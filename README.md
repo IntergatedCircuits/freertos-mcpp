@@ -93,9 +93,9 @@ freertos::pend_call(w, freertos::member<&worker::on_event>, 42);
 freertos::static_thread<1024> t14(w, freertos::member_function<decltype(&worker::run), &worker::run>{});
 ```
 
-`freertos::infinity` shares its name with the `infinity()` function that some C libraries'
-`<math.h>` declares (e.g. picolibc in ESP-IDF v6), so code that has `using namespace freertos;`
-should write `freertos::infinity`.
+`freertos::forever` waits without a timeout. Its old name, `freertos::infinity`, is deprecated:
+it clashes with the `infinity()` function that some C libraries' `<math.h>` declares
+(e.g. picolibc in ESP-IDF v6), in code that has `using namespace freertos;`.
 
 ### Interrupt context
 

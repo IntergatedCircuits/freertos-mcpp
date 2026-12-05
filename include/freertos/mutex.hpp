@@ -67,7 +67,7 @@ class recursive_mutex : protected semaphore
     /// @brief  Locks the mutex if the current thread isn't locking it already,
     ///         blocks until the mutex is lockable.
     /// @remark Thread context callable
-    inline void lock() { (void)recursive_take(infinity); }
+    inline void lock() { (void)recursive_take(forever); }
 
     /// @brief  Attempts to lock the mutex if the current thread isn't locking it already.
     /// @return true if the mutex got locked, false if it's already locked by another thread

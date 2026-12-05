@@ -568,7 +568,7 @@ inline void wait_notification(thread::notify_value* value,
                               thread::notify_value clear_flags_before = 0,
                               thread::notify_value clear_flags_after = 0)
 {
-    (void)wait_notification_for(infinity, value, clear_flags_before, clear_flags_after);
+    (void)wait_notification_for(forever, value, clear_flags_before, clear_flags_after);
 }
 
 /// @brief  Wait for a notifier to signal the current thread.
@@ -596,7 +596,7 @@ MCPP_NODISCARD inline auto wait_signal_until(const std::chrono::time_point<Clock
 
 inline void wait_signal()
 {
-    (void)wait_signal_for(infinity);
+    (void)wait_signal_for(forever);
 }
 
 MCPP_NODISCARD notify_value try_acquire_notification_for(const tick_timer::duration& rel_time,
@@ -622,7 +622,7 @@ MCPP_NODISCARD inline auto try_acquire_notification_until(const std::chrono::tim
 
 inline notify_value acquire_notification(bool acquire_single = false)
 {
-    return try_acquire_notification_for(infinity, acquire_single);
+    return try_acquire_notification_for(forever, acquire_single);
 }
 
 #if (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
@@ -671,7 +671,7 @@ inline void wait_notification(thread::notifier::index_type index, thread::notify
                               thread::notify_value clear_flags_before = 0,
                               thread::notify_value clear_flags_after = 0)
 {
-    (void)wait_notification_for(index, infinity, value, clear_flags_before, clear_flags_after);
+    (void)wait_notification_for(index, forever, value, clear_flags_before, clear_flags_after);
 }
 
 /// @brief  Wait for a notifier to signal the current thread.
@@ -704,7 +704,7 @@ MCPP_NODISCARD inline auto wait_signal_until(thread::notifier::index_type index,
 
 inline void wait_signal(thread::notifier::index_type index)
 {
-    (void)wait_signal_for(index, infinity);
+    (void)wait_signal_for(index, forever);
 }
 
 MCPP_NODISCARD notify_value try_acquire_notification_for(thread::notifier::index_type index,
@@ -735,7 +735,7 @@ MCPP_NODISCARD inline auto try_acquire_notification_until(thread::notifier::inde
 inline notify_value acquire_notification(thread::notifier::index_type index,
                                          bool acquire_single = false)
 {
-    return try_acquire_notification_for(index, infinity, acquire_single);
+    return try_acquire_notification_for(index, forever, acquire_single);
 }
 
 #endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)

@@ -40,12 +40,12 @@ timed_service::~timed_service()
     }
     else
     {
-        (void)xTimerDelete(handle(), to_ticks(infinity));
+        (void)xTimerDelete(handle(), to_ticks(forever));
 
         // the timer commands are processed in order, so once this call is executed,
         // the timer is deleted, and the object's memory may be reused
         binary_semaphore deleted;
-        (void)pend_call(&release_semaphore, &deleted, 0, infinity);
+        (void)pend_call(&release_semaphore, &deleted, 0, forever);
         deleted.acquire();
     }
 }

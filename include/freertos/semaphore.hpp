@@ -18,7 +18,7 @@ class semaphore : protected queue
 
     /// @brief  Waits indefinitely until the semaphore is available, then takes it.
     /// @remark Thread context callable
-    inline void acquire() { (void)take(infinity); }
+    inline void acquire() { (void)take(forever); }
 
     /// @brief  Tries to take the semaphore if it is available.
     /// @return true if successful, false if the semaphore is unavailable
