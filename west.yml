@@ -1,0 +1,33 @@
+# West manifest for standalone development and CI with the MCUXpresso SDK:
+#
+#   west init -l .   (in this repository's checkout, the workspace is its parent directory)
+#   west update --fetch-opt=--filter=tree:0
+#
+# Applications that use this library list it in their own manifest instead,
+# its mcux/module.yml makes it an MCUXpresso SDK module.
+manifest:
+  remotes:
+    - name: nxp-mcuxpresso
+      url-base: https://github.com/nxp-mcuxpresso
+
+  projects:
+    - name: mcuxsdk-manifests
+      remote: nxp-mcuxpresso
+      path: mcuxsdk/manifest_int
+      revision: v26.06.00-LTS
+      clone-depth: 1
+      import:
+        # only what the build checks (tests/mcux) need
+        name-allowlist:
+          - core
+          - CMSIS
+          - mcu-sdk-components
+          - mcu-sdk-examples # board support
+          - mcuxsdk-tool-data
+          - mcux-devices-kinetis
+          - mcux-devices-mcx
+          - freertos-kernel # integration into the SDK
+          - freertos-kernel-upstream # the kernel sources
+
+  self:
+    path: freertos-mcpp

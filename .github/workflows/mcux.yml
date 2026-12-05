@@ -1,0 +1,81 @@
+name: mcuxpresso
+
+on:
+  push:
+  pull_request:
+
+# the jobs only check out and build: no write access to the repository
+permissions:
+  contents: read
+
+jobs:
+  # builds the library as an MCUXpresso SDK module, with the SDK's FreeRTOS kernel and
+  # Cortex-M ports (tests/mcux): every variant at the oldest and a recent C++ standard
+  build-check:
+    name: ${{ matrix.board }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        board:
+          #- frdmk22f # Cortex-M4F
+          - frdmmcxn236 # Cortex-M33
+          - frdmmcxc444 # Cortex-M0+: no BASEPRI
+    env:
+      VARIANTS: "default full"
+      CXX_STANDARDS: "14 20"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # the west workspace is the checkout's parent directory, see west.yml
+          path: freertos-mcpp
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with:
+          # pinned: the 15.3.Rel2 tarball was re-uploaded and fails the action's checksum
+          # https://github.com/carlosperate/arm-none-eabi-gcc-action/issues/111
+          release: "15.3.Rel1"
+          path-env-var: ARM_GCC_BIN
+
+      - name: Install build tools
+        run: |
+          pip3 install west ninja
+          echo "ARM_GCC_DIR=$(dirname "$ARM_GCC_BIN")" >> "$GITHUB_ENV"
+
+      - name: West workspace setup
+        working-directory: freertos-mcpp
+        run: |
+          west init -l .
+          west update --fetch-opt=--filter=tree:0
+
+      - name: Build
+        working-directory: freertos-mcpp
+        run: |
+          failed=""
+          for variant in $VARIANTS; do
+            for std in $CXX_STANDARDS; do
+              name="${{ matrix.board }}-$variant-cxx$std"
+              echo "::group::$name"
+              build="build/mcux/$name"
+              if cmake -S "tests/mcux/$variant" -B "$build" --preset release \
+                   -Dboard=${{ matrix.board }} -DFREERTOS_MCPP_CXX_STANDARD=$std \
+                 && cmake --build "$build"; then
+                echo "::endgroup::"
+              else
+                echo "::endgroup::"
+                echo "::error::$name failed"
+                failed="$failed $name"
+              fi
+            done
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi

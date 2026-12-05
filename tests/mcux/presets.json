@@ -1,0 +1,55 @@
+{
+  "version": 7,
+  "cmakeMinimumRequired": {
+    "major": 3
+  },
+  "configurePresets": [
+    {
+      "name": "shared-env",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "toolchainFile": "$env{SdkRootDirPath}/mcuxsdk/cmake/toolchain/armgcc.cmake",
+      "environment": {
+        "ARMGCC_DIR": "$env{ARM_GCC_DIR}",
+        "SdkRootDirPath": "${fileDir}/../../..",
+        "BOARD": "frdmk22f"
+      },
+      "cacheVariables": {
+        "APP_DIR": {
+          "value": "${sourceDir}",
+          "type": "PATH"
+        },
+        "SdkRootDirPath": "$env{SdkRootDirPath}/mcuxsdk",
+        "CONFIG_TOOLCHAIN": "armgcc",
+        "board": "$env{BOARD}"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "debug",
+      "inherits": ["shared-env"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "release",
+      "inherits": ["shared-env"],
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "release"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    }
+  ]
+}
