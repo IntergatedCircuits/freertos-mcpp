@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <mutex>
 #include "freertos/scheduler.hpp"
+#include "freertos/semaphore.hpp"
 #include "test_platform.hpp"
 #include "test_runner.hpp"
 #include <unity.h>
@@ -49,29 +50,48 @@ void test_threads_count()
 
 void busy_wait()
 {
-    for (volatile unsigned i = 0; i < 100000; ++i)
+    // C++20 deprecates ++ on volatile objects, and using the value of an assignment to one
+    for (volatile unsigned i = 0; i < 100000;)
     {
+        i = i + 1;
     }
+}
+
+struct waker
+{
+    binary_semaphore sem;
+    bool ran = false;
+};
+
+void acquire_then_end(waker* w)
+{
+    w->sem.acquire();
+    w->ran = true;
+    this_thread::terminate();
 }
 
 // a higher-priority thread made ready doesn't run until the scheduler is resumed
 // (the values are only checked after resuming: a failed check doesn't return)
+// The thread is woken from a semaphore, which defers it to the pending ready list:
+// ESP-IDF's SMP kernel doesn't switch on resuming to a thread that was created, or
+// notified, while the scheduler was suspended, only at the next tick.
 void test_critical_section_suspends_switching()
 {
-    bool ran = false;
+    waker w;
+    static_thread<TEST_STACK_SIZE> t(&acquire_then_end, &w,
+                                     thread::priority(TEST_RUNNER_PRIORITY + 1), "high");
+    TEST_ASSERT_EQUAL_INT(int(thread::state::blocked), int(t.get_state()));
+
     scheduler::critical_section cs;
     cs.lock();
-    static_thread<TEST_STACK_SIZE> t(&end_now, &ran, thread::priority(TEST_RUNNER_PRIORITY + 1),
-                                     "high");
+    (void)w.sem.release();
     busy_wait();
-    const bool ran_while_locked = ran;
-    const auto state_while_locked = t.get_state();
+    const bool ran_while_locked = w.ran;
     cs.unlock();
     // resuming switches to it right away
-    const bool ran_after_unlock = ran;
+    const bool ran_after_unlock = w.ran;
 
     TEST_ASSERT_FALSE(ran_while_locked);
-    TEST_ASSERT_EQUAL_INT(int(thread::state::ready), int(state_while_locked));
     TEST_ASSERT_TRUE(ran_after_unlock);
     TEST_ASSERT_EQUAL_INT(int(ENDED), int(t.get_state()));
 }
