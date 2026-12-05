@@ -28,5 +28,35 @@ elseif (MCUX_SDK_PROJECT_NAME)
         mcux_add_source(SOURCES ${SHIM_SOURCES})
     endif()
 else()
-    # ?
+    # Generic CMake projects, e.g. STM32CubeMX generated ones, or with the upstream FreeRTOS-Kernel:
+    #
+    #   set(FREERTOS_MCPP_KERNEL_TARGET stm32cubemx)  # optional, defaults to freertos_kernel
+    #   add_subdirectory(<path>/freertos-mcpp)
+    #   target_link_libraries(<app> PRIVATE freertos-mcpp)
+    #
+    # The kernel target must provide the FreeRTOS include directories, the port headers
+    # and FreeRTOSConfig.h. It may be an INTERFACE target with only these, if the project
+    # builds the kernel sources itself.
+    set(FREERTOS_MCPP_KERNEL_TARGET freertos_kernel CACHE STRING
+        "CMake target providing the FreeRTOS headers and FreeRTOSConfig.h")
+    option(FREERTOS_MCPP_RUNTIME_STATS_TIMER
+        "Build the SysTick based runtime statistics timer (Cortex-M)" OFF)
+
+    add_library(freertos-mcpp STATIC ${SHIM_SOURCES})
+    add_library(freertos-mcpp::freertos-mcpp ALIAS freertos-mcpp)
+    target_include_directories(freertos-mcpp PUBLIC "${CMAKE_CURRENT_LIST_DIR}/include")
+    target_link_libraries(freertos-mcpp PUBLIC ${FREERTOS_MCPP_KERNEL_TARGET})
+    target_compile_features(freertos-mcpp PUBLIC cxx_std_14)
+
+    # FreeRTOSConfig.h may make the kernel refer to these, and a kernel library comes
+    # after this one on the link command line
+    set(kernel_referenced_symbols vTaskExitHandler)
+    if (FREERTOS_MCPP_RUNTIME_STATS_TIMER)
+        target_sources(freertos-mcpp PRIVATE src/helpers/runtime_stats_timer.c)
+        list(APPEND kernel_referenced_symbols GetRuntimeCounterValueFromISR)
+    endif()
+    foreach(symbol IN LISTS kernel_referenced_symbols)
+        target_link_options(freertos-mcpp INTERFACE
+            "$<$<CXX_COMPILER_ID:GNU,Clang>:LINKER:--undefined=${symbol}>")
+    endforeach()
 endif()
