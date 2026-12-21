@@ -361,8 +361,8 @@ void test_dynamic_thread_returns()
         make_thread(&record_and_return, &p, TEST_STACK_SIZE, thread::priority(2), "dyn");
     TEST_ASSERT_NOT_NULL(t);
     TEST_ASSERT_TRUE(test_wait_for([&]() { return p.ran; }, milliseconds(100)));
-    TEST_ASSERT_TRUE(
-        test_wait_for([&]() { return scheduler::get_threads_count() == count; }, milliseconds(100)));
+    TEST_ASSERT_TRUE(test_wait_for([&]() { return scheduler::get_threads_count() == count; },
+                                   milliseconds(100)));
 }
 
 #endif // (configSUPPORT_DYNAMIC_ALLOCATION == 1)

@@ -22,11 +22,11 @@
 
 namespace freertos
 {
-template <typename _Mutex>
-using lock_guard = std::lock_guard<_Mutex>;
+template <typename Mutex>
+using lock_guard = std::lock_guard<Mutex>;
 
-template <typename _Mutex>
-using unique_lock = std::unique_lock<_Mutex>;
+template <typename Mutex>
+using unique_lock = std::unique_lock<Mutex>;
 
 enum class cv_status
 {

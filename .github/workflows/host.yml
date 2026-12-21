@@ -22,3 +22,19 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build/tests --output-on-failure
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pinned: other clang-format versions format some constructs differently
+      - name: Install clang-format
+        run: pip3 install clang-format==23.1.5
+
+      - name: Check formatting
+        run: >
+          clang-format --dry-run --Werror
+          include/freertos/*.hpp src/*.cpp
+          tests/common/*.cpp tests/common/*.hpp tests/compile/*.cpp tests/host/*.cpp
+          tests/esp-idf/main/*.cpp tests/mcux/*.cpp

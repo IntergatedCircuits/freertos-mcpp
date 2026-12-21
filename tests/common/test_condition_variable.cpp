@@ -48,11 +48,13 @@ void waiter(fixture* f)
     this_thread::terminate();
 }
 
-struct waiter_thread : static_thread<TEST_STACK_SIZE>
+struct waiter_thread
 {
-    waiter_thread(fixture& f, thread::priority prio = thread::priority(2))
-        : static_thread(&waiter, &f, prio, "waiter")
+    explicit waiter_thread(fixture& f, thread::priority prio = thread::priority(2))
+        : thread_(&waiter, &f, prio, "waiter")
     {}
+
+    static_thread<TEST_STACK_SIZE> thread_;
 };
 
 bool all_waiting(const fixture& f, unsigned count)
@@ -120,7 +122,7 @@ void test_notify_one_wakes_highest_priority()
 
     f.cv.notify_one();
     TEST_ASSERT_TRUE(all_done(f, 1));
-    TEST_ASSERT_EQUAL_PTR(static_cast<thread*>(&high), f.first_woken);
+    TEST_ASSERT_EQUAL_PTR(static_cast<thread*>(&high.thread_), f.first_woken);
 
     f.cv.notify_one();
     TEST_ASSERT_TRUE(all_done(f, 2));

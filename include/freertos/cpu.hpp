@@ -12,7 +12,7 @@ class cpu
   public:
     /// @brief  A @ref BasicLockable class that prevents task and interrupt
     ///         context switches while locked.
-    class critical_section
+    class critical_section final
     {
       public:
         /// @brief  Locks the CPU, preventing thread and interrupt switches.

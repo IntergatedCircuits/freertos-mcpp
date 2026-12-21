@@ -311,7 +311,8 @@ void test_index()
 
     n1.increment();
     n1.increment();
-    TEST_ASSERT_EQUAL_UINT32(2, this_thread::try_acquire_notification_for(1, milliseconds(0), true));
+    TEST_ASSERT_EQUAL_UINT32(2,
+                             this_thread::try_acquire_notification_for(1, milliseconds(0), true));
     TEST_ASSERT_EQUAL_UINT32(1, this_thread::try_acquire_notification_for(1, milliseconds(0)));
     TEST_ASSERT_EQUAL_UINT32(0, n1.get_value());
     reset_notifications();

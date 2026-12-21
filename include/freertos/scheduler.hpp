@@ -8,7 +8,7 @@
 namespace freertos
 {
 /// @brief  Static class that allows FreeRTOS scheduler control.
-class scheduler
+class scheduler final
 {
   public:
     /// @brief  Possible operating states of the scheduler.
@@ -40,7 +40,7 @@ class scheduler
     MCPP_NODISCARD static size_t get_threads_count();
 
     /// @brief  @ref Lockable critical section that manipulates the scheduler's state.
-    class critical_section
+    class critical_section final
     {
       public:
         /// @brief  Suspends the scheduler, allowing the caller thread to operate without

@@ -195,7 +195,7 @@ class thread : private ::StaticTask_t
     /// @brief  Thin type wrapper for thread priority.
     /// @note   The value must be less than configMAX_PRIORITIES, the kernel asserts on it
     ///         when a thread is created or its priority is changed.
-    class priority
+    class priority final
     {
       public:
         using value_type = ::UBaseType_t;
@@ -258,10 +258,10 @@ class thread : private ::StaticTask_t
     ///        from any number of threads and ISRs. The sending operations can report
     ///        the thread's notification value from before the operation, through their
     ///        optional @p previous parameter.
-    class notifier
+    class notifier final
     {
       public:
-        constexpr notifier(thread& t = *thread::get_current()) : thread_(&t) {}
+        constexpr explicit notifier(thread& t = *thread::get_current()) : thread_(&t) {}
 
         using index_type = ::UBaseType_t;
 
@@ -345,10 +345,7 @@ class thread : private ::StaticTask_t
 
 #endif // (configTASK_NOTIFICATION_ARRAY_ENTRIES > 1)
 
-        inline ::tskTaskControlBlock* handle() const
-        {
-            return const_cast<thread*>(thread_)->handle();
-        }
+        ::tskTaskControlBlock* handle() const { return const_cast<thread*>(thread_)->handle(); }
 
         constexpr index_type index() const
         {
@@ -390,7 +387,7 @@ class thread : private ::StaticTask_t
 ///         It can't be joined or deleted: the pointer may already be dangling by then.
 /// @note   The conversion to @c thread* is allowed, so it can be passed where a thread
 ///         is expected, but the same rules apply to the converted pointer.
-class dynamic_thread : public thread
+class dynamic_thread final : public thread
 {
   public:
     ~dynamic_thread() = delete;
@@ -412,33 +409,33 @@ class dynamic_thread : public thread
 /// @return pointer to the newly created thread, valid only while it is running,
 ///         or nullptr if allocation failed
 MCPP_NODISCARD dynamic_thread* make_thread(thread::function func, void* param,
-                            size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                            thread::priority prio = thread::priority(),
-                            const char* name = thread::DEFAULT_NAME);
+                                           size_t stacksize = thread::DEFAULT_STACK_SIZE,
+                                           thread::priority prio = thread::priority(),
+                                           const char* name = thread::DEFAULT_NAME);
 
 template <typename T>
 MCPP_NODISCARD static
     typename std::enable_if<(sizeof(T) == sizeof(std::uintptr_t)), dynamic_thread*>::type
     make_thread(void (*func)(T), T arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
-            thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
+                thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(bit_cast<thread::function>(func), bit_cast<void*>(arg), stacksize, prio,
                        name);
 }
 
 template <typename T>
-MCPP_NODISCARD dynamic_thread* make_thread(void (*func)(T*), T* arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                            thread::priority prio = thread::priority(),
-                            const char* name = thread::DEFAULT_NAME)
+MCPP_NODISCARD dynamic_thread*
+make_thread(void (*func)(T*), T* arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
+            thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(reinterpret_cast<thread::function>(func), static_cast<void*>(arg), stacksize,
                        prio, name);
 }
 
 template <typename T>
-MCPP_NODISCARD dynamic_thread* make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
-                            thread::priority prio = thread::priority(),
-                            const char* name = thread::DEFAULT_NAME)
+MCPP_NODISCARD dynamic_thread*
+make_thread(void (*func)(T*), T& arg, size_t stacksize = thread::DEFAULT_STACK_SIZE,
+            thread::priority prio = thread::priority(), const char* name = thread::DEFAULT_NAME)
 {
     return make_thread(reinterpret_cast<thread::function>(func), static_cast<void*>(&arg),
                        stacksize, prio, name);
@@ -481,7 +478,7 @@ make_thread(typename detail::non_deduced<T>::type& obj, member_function<void (T:
 ///   The same applies to a pointer passed through the untyped @c void* constructor,
 ///   which can't be checked.
 template <const std::size_t STACK_SIZE_BYTES>
-class static_thread : public thread
+class static_thread final : public thread
 {
   public:
     static constexpr std::size_t STACK_SIZE = STACK_SIZE_BYTES;
@@ -589,15 +586,16 @@ void terminate();
 /// @param  clear_flags_after: these flags are cleared from the notification value
 ///         after the signal was received (only if it was received)
 /// @return true if a notification was received, false if timed out
-MCPP_NODISCARD bool wait_notification_for(const tick_timer::duration& rel_time, thread::notify_value* value,
-                           thread::notify_value clear_flags_before = 0,
-                           thread::notify_value clear_flags_after = 0);
+MCPP_NODISCARD bool wait_notification_for(const tick_timer::duration& rel_time,
+                                          thread::notify_value* value,
+                                          thread::notify_value clear_flags_before = 0,
+                                          thread::notify_value clear_flags_after = 0);
 
 template <class Rep, class Period>
 MCPP_NODISCARD inline auto wait_notification_for(const std::chrono::duration<Rep, Period>& rel_time,
-                                  thread::notify_value* value,
-                                  thread::notify_value clear_flags_before = 0,
-                                  thread::notify_value clear_flags_after = 0)
+                                                 thread::notify_value* value,
+                                                 thread::notify_value clear_flags_before = 0,
+                                                 thread::notify_value clear_flags_after = 0)
 {
     // workaround to prevent this function calling itself
     const auto ticks_wait_notification_for =
@@ -608,10 +606,10 @@ MCPP_NODISCARD inline auto wait_notification_for(const std::chrono::duration<Rep
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto wait_notification_until(const std::chrono::time_point<Clock, Duration>& abs_time,
-                                    thread::notify_value* value,
-                                    thread::notify_value clear_flags_before = 0,
-                                    thread::notify_value clear_flags_after = 0)
+MCPP_NODISCARD inline auto
+wait_notification_until(const std::chrono::time_point<Clock, Duration>& abs_time,
+                        thread::notify_value* value, thread::notify_value clear_flags_before = 0,
+                        thread::notify_value clear_flags_after = 0)
 {
     return wait_notification_for(duration_until(abs_time), value, clear_flags_before,
                                  clear_flags_after);
@@ -642,7 +640,8 @@ MCPP_NODISCARD inline auto wait_signal_for(const std::chrono::duration<Rep, Peri
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto wait_signal_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+MCPP_NODISCARD inline auto
+wait_signal_until(const std::chrono::time_point<Clock, Duration>& abs_time)
 {
     return wait_signal_for(duration_until(abs_time));
 }
@@ -653,11 +652,12 @@ inline void wait_signal()
 }
 
 MCPP_NODISCARD notify_value try_acquire_notification_for(const tick_timer::duration& rel_time,
-                                          bool acquire_single = false);
+                                                         bool acquire_single = false);
 
 template <class Rep, class Period>
-MCPP_NODISCARD inline auto try_acquire_notification_for(const std::chrono::duration<Rep, Period>& rel_time,
-                                         bool acquire_single = false)
+MCPP_NODISCARD inline auto
+try_acquire_notification_for(const std::chrono::duration<Rep, Period>& rel_time,
+                             bool acquire_single = false)
 {
     // workaround to prevent this function calling itself
     const auto ticks_try_acquire_notification_for =
@@ -667,8 +667,9 @@ MCPP_NODISCARD inline auto try_acquire_notification_for(const std::chrono::durat
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto try_acquire_notification_until(const std::chrono::time_point<Clock, Duration>& abs_time,
-                                           bool acquire_single = false)
+MCPP_NODISCARD inline auto
+try_acquire_notification_until(const std::chrono::time_point<Clock, Duration>& abs_time,
+                               bool acquire_single = false)
 {
     return try_acquire_notification_for(duration_until(abs_time), acquire_single);
 }
@@ -689,16 +690,18 @@ inline notify_value acquire_notification(bool acquire_single = false)
 /// @param  clear_flags_after: these flags are cleared from the notification value
 ///         after the signal was received (only if it was received)
 /// @return true if a notification was received, false if timed out
-MCPP_NODISCARD bool wait_notification_for(thread::notifier::index_type index, const tick_timer::duration& rel_time,
-                           thread::notify_value* value, thread::notify_value clear_flags_before = 0,
-                           thread::notify_value clear_flags_after = 0);
+MCPP_NODISCARD bool wait_notification_for(thread::notifier::index_type index,
+                                          const tick_timer::duration& rel_time,
+                                          thread::notify_value* value,
+                                          thread::notify_value clear_flags_before = 0,
+                                          thread::notify_value clear_flags_after = 0);
 
 template <class Rep, class Period>
 MCPP_NODISCARD inline auto wait_notification_for(thread::notifier::index_type index,
-                                  const std::chrono::duration<Rep, Period>& rel_time,
-                                  thread::notify_value* value,
-                                  thread::notify_value clear_flags_before = 0,
-                                  thread::notify_value clear_flags_after = 0)
+                                                 const std::chrono::duration<Rep, Period>& rel_time,
+                                                 thread::notify_value* value,
+                                                 thread::notify_value clear_flags_before = 0,
+                                                 thread::notify_value clear_flags_after = 0)
 {
     // workaround to prevent this function calling itself
     const auto ticks_wait_notification_for =
@@ -710,11 +713,11 @@ MCPP_NODISCARD inline auto wait_notification_for(thread::notifier::index_type in
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto wait_notification_until(thread::notifier::index_type index,
-                                    const std::chrono::time_point<Clock, Duration>& abs_time,
-                                    thread::notify_value* value,
-                                    thread::notify_value clear_flags_before = 0,
-                                    thread::notify_value clear_flags_after = 0)
+MCPP_NODISCARD inline auto
+wait_notification_until(thread::notifier::index_type index,
+                        const std::chrono::time_point<Clock, Duration>& abs_time,
+                        thread::notify_value* value, thread::notify_value clear_flags_before = 0,
+                        thread::notify_value clear_flags_after = 0)
 {
     return wait_notification_for(index, duration_until(abs_time), value, clear_flags_before,
                                  clear_flags_after);
@@ -732,14 +735,14 @@ inline void wait_notification(thread::notifier::index_type index, thread::notify
 /// @param  rel_time: maximum duration to wait for the notification
 /// @return true if a notification was received, false if timed out
 MCPP_NODISCARD inline bool wait_signal_for(thread::notifier::index_type index,
-                            const tick_timer::duration& rel_time)
+                                           const tick_timer::duration& rel_time)
 {
     return wait_notification_for(index, rel_time, nullptr);
 }
 
 template <class Rep, class Period>
 MCPP_NODISCARD inline auto wait_signal_for(thread::notifier::index_type index,
-                            const std::chrono::duration<Rep, Period>& rel_time)
+                                           const std::chrono::duration<Rep, Period>& rel_time)
 {
     // workaround to prevent this function calling itself
     const auto ticks_wait_signal_for =
@@ -749,8 +752,9 @@ MCPP_NODISCARD inline auto wait_signal_for(thread::notifier::index_type index,
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto wait_signal_until(thread::notifier::index_type index,
-                              const std::chrono::time_point<Clock, Duration>& abs_time)
+MCPP_NODISCARD inline auto
+wait_signal_until(thread::notifier::index_type index,
+                  const std::chrono::time_point<Clock, Duration>& abs_time)
 {
     return wait_signal_for(index, duration_until(abs_time));
 }
@@ -761,13 +765,14 @@ inline void wait_signal(thread::notifier::index_type index)
 }
 
 MCPP_NODISCARD notify_value try_acquire_notification_for(thread::notifier::index_type index,
-                                          const tick_timer::duration& rel_time,
-                                          bool acquire_single = false);
+                                                         const tick_timer::duration& rel_time,
+                                                         bool acquire_single = false);
 
 template <class Rep, class Period>
-MCPP_NODISCARD inline auto try_acquire_notification_for(thread::notifier::index_type index,
-                                         const std::chrono::duration<Rep, Period>& rel_time,
-                                         bool acquire_single = false)
+MCPP_NODISCARD inline auto
+try_acquire_notification_for(thread::notifier::index_type index,
+                             const std::chrono::duration<Rep, Period>& rel_time,
+                             bool acquire_single = false)
 {
     // workaround to prevent this function calling itself
     const auto ticks_try_acquire_notification_for =
@@ -778,9 +783,10 @@ MCPP_NODISCARD inline auto try_acquire_notification_for(thread::notifier::index_
 }
 
 template <class Clock, class Duration>
-MCPP_NODISCARD inline auto try_acquire_notification_until(thread::notifier::index_type index,
-                                           const std::chrono::time_point<Clock, Duration>& abs_time,
-                                           bool acquire_single = false)
+MCPP_NODISCARD inline auto
+try_acquire_notification_until(thread::notifier::index_type index,
+                               const std::chrono::time_point<Clock, Duration>& abs_time,
+                               bool acquire_single = false)
 {
     return try_acquire_notification_for(index, duration_until(abs_time), acquire_single);
 }

@@ -66,7 +66,33 @@ static_assert(!std::is_copy_constructible<timed_service>::value, "timed_service 
 
 // queue is only usable through its derived classes
 static_assert(!std::is_destructible<queue>::value, "queue is destructible");
-static_assert(std::is_destructible<message_queue<int, 2>>::value, "queue isn't destructible");
+static_assert(std::is_destructible<message_queue_instance<int, 2>>::value,
+              "queue isn't destructible");
+// message_queue is only usable through references to a message_queue_instance
+static_assert(!std::is_destructible<message_queue<int>>::value, "message_queue is destructible");
+static_assert(!std::is_constructible<message_queue<int>, queue::size_type, queue::size_type,
+                                     unsigned char*>::value,
+              "message_queue is constructible");
+static_assert(std::is_base_of<message_queue<int>, message_queue_instance<int, 2>>::value,
+              "message_queue derives from message_queue");
+static_assert(message_queue_instance<int, 3>::max_size() == 3, "compile-time max_size()");
+static_assert(std::is_same<decltype(std::declval<message_queue<int>&>().pop()), int>::value,
+              "pop() returns the value");
+static_assert(std::is_same<decltype(std::declval<message_queue<int>&>().push(0)), void>::value,
+              "push() returns nothing");
+static_assert(
+    std::is_same<decltype(std::declval<message_queue<int>&>().push_front(0)), void>::value,
+    "the single-argument push_front() waits, and returns nothing");
+#ifdef __cpp_lib_optional
+static_assert(std::is_same<decltype(std::declval<message_queue<int>&>().try_pop()),
+                           std::optional<int>>::value,
+              "try_pop() has an optional overload");
+static_assert(std::is_same<decltype(std::declval<const message_queue<int>&>().try_peek()),
+                           std::optional<int>>::value,
+              "try_peek() has an optional overload");
+#elif (__cplusplus >= 201703L)
+#error "the optional overloads are missing in C++17"
+#endif
 
 static_assert(thread::hardware_concurrency() >= 1, "at least one core");
 constexpr events combined_events = events(1) | events(2);
@@ -116,13 +142,15 @@ struct has_replace<Q, decltype(std::declval<Q&>().replace(std::declval<int>()))>
 // the old queue names still work, with a deprecation warning
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-static_assert(std::is_same<shallow_copy_queue<int, 2>, message_queue<int, 2>>::value, "alias");
-static_assert(std::is_same<ishallow_copy_queue<int>, imessage_queue<int>>::value, "alias");
+static_assert(std::is_same<shallow_copy_queue<int, 2>, message_queue_instance<int, 2>>::value,
+              "alias");
+static_assert(std::is_same<ishallow_copy_queue<int>, message_queue<int>>::value, "alias");
+static_assert(std::is_same<imessage_queue<int>, message_queue<int>>::value, "alias");
 static_assert(to_ticks(infinity) == to_ticks(forever), "the old name of forever still works");
 #pragma GCC diagnostic pop
 
-static_assert(has_replace<message_queue<int, 1>>::value, "mailbox has replace()");
-static_assert(!has_replace<message_queue<int, 2>>::value, "queue has no replace()");
+static_assert(has_replace<message_queue_instance<int, 1>>::value, "mailbox has replace()");
+static_assert(!has_replace<message_queue_instance<int, 2>>::value, "queue has no replace()");
 
 struct worker
 {
@@ -297,29 +325,103 @@ void use_notifications()
 
 #endif // (configUSE_TASK_NOTIFICATIONS == 1)
 
-void use_queue()
+template <class Queue>
+void use_queue_interface(Queue& q)
 {
-    message_queue<int, 4> q;
     int value = 0;
+    const auto deadline = tick_timer::now() + rel_time;
+    const auto other_deadline = std::chrono::steady_clock::now() + rel_time;
 
-    (void)decltype(q)::max_size();
-    (void)decltype(q)::elem_size();
+    (void)Queue::elem_size();
     (void)q.size();
-    (void)q.available();
+    (void)q.free_space();
+    (void)q.max_size();
     (void)q.full();
     (void)q.empty();
+    q.clear();
+
+    q.push(value);
+    (void)q.try_push(value);
+    (void)q.try_push_for(value, rel_time);
+    (void)q.try_push_for(value, tick_timer::duration(1));
+    (void)q.try_push_until(value, deadline);
+    (void)q.try_push_until(value, other_deadline);
+
+    q.push_front(value);
+    (void)q.try_push_front(value);
+    (void)q.try_push_front_for(value, rel_time);
+    (void)q.try_push_front_for(value, tick_timer::duration(1));
+    (void)q.try_push_front_until(value, deadline);
+    (void)q.try_push_front_until(value, other_deadline);
+
+    value = q.pop();
+    (void)q.try_pop(value);
+    (void)q.try_pop_for(value, rel_time);
+    (void)q.try_pop_for(value, tick_timer::duration(1));
+    (void)q.try_pop_until(value, deadline);
+    (void)q.try_pop_until(value, other_deadline);
+
+    const Queue& cq = q;
+    (void)cq.try_peek(value);
+    (void)cq.try_peek_for(value, rel_time);
+    (void)cq.try_peek_for(value, tick_timer::duration(1));
+    (void)cq.try_peek_until(value, deadline);
+    (void)cq.try_peek_until(value, other_deadline);
+    (void)cq.size();
+    (void)cq.free_space();
+    (void)cq.max_size();
+    (void)cq.full();
+    (void)cq.empty();
+
+#ifdef __cpp_lib_optional
+    (void)q.try_pop();
+    (void)q.try_pop_for(rel_time);
+    (void)q.try_pop_for(tick_timer::duration(1));
+    (void)q.try_pop_until(deadline);
+    (void)q.try_pop_until(other_deadline);
+    (void)cq.try_peek();
+    (void)cq.try_peek_for(rel_time);
+    (void)cq.try_peek_for(tick_timer::duration(1));
+    (void)cq.try_peek_until(deadline);
+    (void)cq.try_peek_until(other_deadline);
+#endif
+
+    // the old names still work, with a deprecation warning
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    (void)q.available();
     q.reset();
-    (void)q.push_front(value);
     (void)q.push_front(value, tick_timer::duration(1));
+    (void)q.push_front(value, std::chrono::milliseconds(1));
     (void)q.push_back(value);
     (void)q.push_back(value, tick_timer::duration(1));
     (void)q.peek_front(&value);
     (void)q.peek_front(&value, tick_timer::duration(1));
+    (void)cq.peek_front(&value);
     (void)q.pop_front(&value);
     (void)q.pop_front(&value, tick_timer::duration(1));
+#pragma GCC diagnostic pop
+}
 
-    message_queue<int, 1> mailbox;
+void use_queue()
+{
+    message_queue_instance<int, 4> q;
+    int value = 0;
+
+    (void)decltype(q)::max_size();
+    (void)q.max_size();
+    use_queue_interface(q);
+    use_queue_interface<message_queue<int>>(q);
+
+    message_queue_instance<int, 1> mailbox;
     mailbox.replace(value);
+    use_queue_interface<message_queue<int>>(mailbox);
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+    imessage_queue<int>& old_interface = q;
+    (void)old_interface.push_back(value);
+#pragma GCC diagnostic pop
 }
 
 template <class Semaphore>

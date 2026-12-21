@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-#include <initializer_list>
 #include "freertos/semaphore.hpp"
 #include "test_platform.hpp"
 #include "test_runner.hpp"
+#include <initializer_list>
 #include <unity.h>
 
 using namespace freertos;
@@ -109,8 +109,8 @@ void test_timeouts_with_several_waiters()
     static_thread<TEST_STACK_SIZE> t2(&timed_acquire, &w2, thread::priority(2), "w2");
     static_thread<TEST_STACK_SIZE> t3(&timed_acquire, &w3, thread::priority(2), "w3");
 
-    TEST_ASSERT_TRUE(test_wait_for([&]() { return w1.done && w2.done && w3.done; },
-                                   milliseconds(100)));
+    TEST_ASSERT_TRUE(
+        test_wait_for([&]() { return w1.done && w2.done && w3.done; }, milliseconds(100)));
     for (const waiter* w : {&w1, &w2, &w3})
     {
         TEST_ASSERT_FALSE(w->acquired);

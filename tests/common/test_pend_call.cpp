@@ -33,7 +33,7 @@ struct record
         ++calls;
         done.release();
     }
-} * current_record;
+}* current_record;
 
 void check_ran_in_timer_service(const record& r)
 {

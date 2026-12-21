@@ -12,7 +12,7 @@ class thread;
 
 #if (configUSE_TIMERS == 1)
 
-class timed_service : protected ::StaticTimer_t
+class timed_service final : protected ::StaticTimer_t
 {
   public:
     // kernel objects are neither copyable nor movable

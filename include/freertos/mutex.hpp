@@ -10,17 +10,17 @@ namespace freertos
 #if (configUSE_MUTEXES == 1)
 
 /// @brief  A class implementing std::mutex and std::timed_mutex API.
-class mutex : protected semaphore
+class mutex final : protected semaphore
 {
   public:
     /// @brief  Locks the mutex, blocks until the mutex is lockable.
     /// @remark Thread context callable
-    inline void lock() { semaphore::acquire(); }
+    void lock() { semaphore::acquire(); }
 
     /// @brief  Attempts to lock the mutex.
     /// @return true if the mutex got locked, false if it's already locked
     /// @remark Thread context callable
-    MCPP_NODISCARD inline bool try_lock() { return semaphore::try_acquire(); }
+    MCPP_NODISCARD bool try_lock() { return semaphore::try_acquire(); }
 
     /// @brief  Unlocks the mutex.
     /// @remark Thread context callable
@@ -31,7 +31,7 @@ class mutex : protected semaphore
     /// @return true if successful, false if the mutex is locked
     /// @remark Thread context callable
     template <class Rep, class Period>
-    MCPP_NODISCARD inline bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
         return semaphore::try_acquire_for(rel_time);
     }
@@ -41,7 +41,7 @@ class mutex : protected semaphore
     /// @return true if successful, false if the mutex is locked
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    MCPP_NODISCARD inline bool try_lock_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD bool try_lock_until(const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return semaphore::try_acquire_until(abs_time);
     }
@@ -51,7 +51,7 @@ class mutex : protected semaphore
     /// @return The mutex's current holder thread, or nullptr if the mutex is unlocked
     /// @remark Thread and ISR context callable
     /// @note   Needs @c INCLUDE_xSemaphoreGetMutexHolder
-    MCPP_NODISCARD inline thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
+    MCPP_NODISCARD thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
 #endif
 
     /// @brief  Constructs a mutex statically.
@@ -64,18 +64,18 @@ using timed_mutex = mutex;
 #if (configUSE_RECURSIVE_MUTEXES == 1)
 
 /// @brief  A class implementing std::recursive_mutex and std::recursive_timed_mutex API.
-class recursive_mutex : protected semaphore
+class recursive_mutex final : protected semaphore
 {
   public:
     /// @brief  Locks the mutex if the current thread isn't locking it already,
     ///         blocks until the mutex is lockable.
     /// @remark Thread context callable
-    inline void lock() { (void)recursive_take(forever); }
+    void lock() { (void)recursive_take(forever); }
 
     /// @brief  Attempts to lock the mutex if the current thread isn't locking it already.
     /// @return true if the mutex got locked, false if it's already locked by another thread
     /// @remark Thread context callable
-    MCPP_NODISCARD inline bool try_lock() { return recursive_take(tick_timer::duration(0)); }
+    MCPP_NODISCARD bool try_lock() { return recursive_take(tick_timer::duration(0)); }
 
     /// @brief  Reduces the thread's lock count and unlocks the mutex when the lock count reaches
     /// zero.
@@ -87,7 +87,7 @@ class recursive_mutex : protected semaphore
     /// @return true if successful, false if the mutex is locked
     /// @remark Thread context callable
     template <class Rep, class Period>
-    MCPP_NODISCARD inline bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD bool try_lock_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
         return recursive_take(detail::to_tick_duration(rel_time));
     }
@@ -97,7 +97,7 @@ class recursive_mutex : protected semaphore
     /// @return true if successful, false if the mutex is locked
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    MCPP_NODISCARD inline bool try_lock_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD bool try_lock_until(const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return try_lock_for(duration_until(abs_time));
     }
@@ -107,7 +107,7 @@ class recursive_mutex : protected semaphore
     /// @return The mutex's current holder thread, or nullptr if the mutex is unlocked
     /// @remark Thread and ISR context callable
     /// @note   Needs @c INCLUDE_xSemaphoreGetMutexHolder
-    MCPP_NODISCARD inline thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
+    MCPP_NODISCARD thread* get_locking_thread() const { return semaphore::get_mutex_holder(); }
 #endif
 
     /// @brief  Constructs a recursive mutex statically.

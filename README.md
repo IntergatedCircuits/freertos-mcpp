@@ -24,7 +24,7 @@ semaphores and queues work the way C++ developers expect them to.
 
 using namespace std::chrono_literals;
 
-freertos::message_queue<int, 8> samples;
+freertos::message_queue_instance<int, 8> samples;
 freertos::mutex counter_mutex;
 int total = 0;
 
@@ -32,16 +32,16 @@ void producer(void*)
 {
     for (int i = 0;; ++i)
     {
-        (void)samples.push_back(i, 10ms); // waits up to 10 ms for space
+        (void)samples.try_push_for(i, 10ms); // waits up to 10 ms for space
         freertos::this_thread::sleep_for(100ms);
     }
 }
 
 void consumer(void*)
 {
-    int sample;
-    while (samples.pop_front(&sample, freertos::forever))
+    for (;;)
     {
+        int sample = samples.pop(); // waits until a sample arrives
         freertos::lock_guard<freertos::mutex> lock(counter_mutex);
         total += sample;
     }

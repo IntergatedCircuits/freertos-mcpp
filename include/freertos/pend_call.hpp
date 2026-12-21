@@ -37,13 +37,14 @@ void pend_member_entry_0(void* obj, std::uint32_t)
 /// @param  waittime:  duration to wait for the timer queue to accept this request
 /// @return true if the request is accepted, false if the timer queue is full
 MCPP_NODISCARD bool pend_call(pend_function_2 func, void* arg1, std::uint32_t arg2,
-               tick_timer::duration waittime = tick_timer::duration(0));
+                              tick_timer::duration waittime = tick_timer::duration(0));
 
 template <typename T1, typename T2>
-MCPP_NODISCARD inline typename std::enable_if<sizeof(T1) == sizeof(void*) && sizeof(T2) == sizeof(std::uint32_t),
-                               bool>::type
-pend_call(void (*func)(T1, T2), T1 arg1, T2 arg2,
-          tick_timer::duration waittime = tick_timer::duration(0))
+MCPP_NODISCARD inline
+    typename std::enable_if<sizeof(T1) == sizeof(void*) && sizeof(T2) == sizeof(std::uint32_t),
+                            bool>::type
+    pend_call(void (*func)(T1, T2), T1 arg1, T2 arg2,
+              tick_timer::duration waittime = tick_timer::duration(0))
 {
     const auto pend_caller =
         static_cast<bool (*)(pend_function_2, void*, std::uint32_t, tick_timer::duration)>(
@@ -80,7 +81,7 @@ using pend_function_1 = void (*)(std::uint32_t);
 /// @param  waittime:  duration to wait for the timer queue to accept this request
 /// @return true if the request is accepted, false if the timer queue is full
 MCPP_NODISCARD bool pend_call(pend_function_1 func, std::uint32_t arg1,
-               tick_timer::duration waittime = tick_timer::duration(0));
+                              tick_timer::duration waittime = tick_timer::duration(0));
 
 template <typename T1>
 MCPP_NODISCARD inline typename std::enable_if<sizeof(T1) == sizeof(std::uint32_t), bool>::type
@@ -98,8 +99,9 @@ pend_call(void (*func)(T1), T1 arg1, tick_timer::duration waittime = tick_timer:
 /// @param  waittime:  duration to wait for the timer queue to accept this request
 /// @return true if the request is accepted, false if the timer queue is full
 template <class T, void (T::*F)()>
-MCPP_NODISCARD inline bool pend_call(typename detail::non_deduced<T>::type& obj, member_function<void (T::*)(), F>,
-                      tick_timer::duration waittime = tick_timer::duration(0))
+MCPP_NODISCARD inline bool pend_call(typename detail::non_deduced<T>::type& obj,
+                                     member_function<void (T::*)(), F>,
+                                     tick_timer::duration waittime = tick_timer::duration(0))
 {
     const auto pend_caller =
         static_cast<bool (*)(pend_function_2, void*, std::uint32_t, tick_timer::duration)>(
@@ -113,7 +115,8 @@ using pend_function_0 = void (*)();
 /// @param  func:      the function to execute in the timer service thread context
 /// @param  waittime:  duration to wait for the timer queue to accept this request
 /// @return true if the request is accepted, false if the timer queue is full
-MCPP_NODISCARD bool pend_call(pend_function_0 func, tick_timer::duration waittime = tick_timer::duration(0));
+MCPP_NODISCARD bool pend_call(pend_function_0 func,
+                              tick_timer::duration waittime = tick_timer::duration(0));
 
 #endif // (configUSE_TIMERS == 1)
 } // namespace freertos

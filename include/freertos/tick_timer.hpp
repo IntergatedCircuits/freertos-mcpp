@@ -6,8 +6,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <ratio>
-#include <type_traits>
 #include "freertos/stdlib.hpp"
+#include <type_traits>
 #if ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
 #else
@@ -101,7 +101,8 @@ constexpr tick_timer::rep ceil_ticks(const std::chrono::duration<Rep, Period>& r
 /// @param  rel_time: time duration
 /// @return Tick count
 template <class Rep, class Period>
-MCPP_NODISCARD constexpr tick_timer::rep to_ticks(const std::chrono::duration<Rep, Period>& rel_time)
+MCPP_NODISCARD constexpr tick_timer::rep
+to_ticks(const std::chrono::duration<Rep, Period>& rel_time)
 {
     using coarser_than_tick =
         std::integral_constant<bool, std::ratio_greater<Period, tick_timer::period>::value>;

@@ -3,8 +3,10 @@
 #include "freertos/cpu.hpp"
 #if ESP_PLATFORM
 #include <freertos/queue.h>
+#include <freertos/task.h>
 #else
 #include <queue.h>
+#include <task.h>
 #endif
 
 namespace freertos
@@ -21,7 +23,7 @@ queue::size_type queue::size() const
     }
 }
 
-queue::size_type queue::available() const
+queue::size_type queue::free_space() const
 {
     // no ISR API available
     configASSERT(!this_cpu::is_in_isr());
@@ -54,16 +56,20 @@ bool queue::empty() const
     }
 }
 
-#if 0
 queue::size_type queue::max_size() const
 {
-    // no public API available to read the queue length
-    // doing size() + available() could lead to races
-    return base_.uxDummy4[1];
-}
+#if defined(tskKERNEL_VERSION_MAJOR) && (tskKERNEL_VERSION_MAJOR >= 11)
+    return uxQueueGetQueueLength(handle());
+#else
+    // no public API available to read the queue length before V11,
+    // and doing size() + free_space() could lead to races, and isn't ISR callable;
+    // the static mirror of the queue's length field is constant after creation,
+    // the constructor verifies that it is at the expected place
+    return this->uxDummy4[1];
 #endif
+}
 
-void queue::reset()
+void queue::clear()
 {
     // no ISR API available
     configASSERT(!this_cpu::is_in_isr());
@@ -176,6 +182,10 @@ queue::queue(size_type size, size_type elem_size, unsigned char* elem_buffer)
     auto created = xQueueCreateStatic(size, elem_size, elem_buffer, this);
     configASSERT(created != nullptr);
     (void)created;
+#if !(defined(tskKERNEL_VERSION_MAJOR) && (tskKERNEL_VERSION_MAJOR >= 11))
+    // max_size() relies on the layout of the kernel's private Queue_t
+    configASSERT(this->uxDummy4[1] == size);
+#endif
 }
 
 #if 0 && (configSUPPORT_DYNAMIC_ALLOCATION == 1)

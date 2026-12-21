@@ -10,7 +10,7 @@ namespace freertos
 {
 /// @brief  This object allows thread(s) to wait on a condition
 ///         until they are notified of its change. Matches the std::condition_variable_any API.
-class condition_variable_any
+class condition_variable_any final
 {
   public:
     // kernel objects are neither copyable nor movable

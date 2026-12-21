@@ -18,19 +18,19 @@ class semaphore : protected queue
 
     /// @brief  Waits indefinitely until the semaphore is available, then takes it.
     /// @remark Thread context callable
-    inline void acquire() { (void)take(forever); }
+    void acquire() { (void)take(forever); }
 
     /// @brief  Tries to take the semaphore if it is available.
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread and ISR context callable
-    MCPP_NODISCARD inline bool try_acquire() { return take(tick_timer::duration(0)); }
+    MCPP_NODISCARD bool try_acquire() { return take(tick_timer::duration(0)); }
 
     /// @brief  Tries to take the semaphore within the given time duration.
     /// @param  rel_time: duration to wait for the semaphore to become available
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread context callable
     template <class Rep, class Period>
-    MCPP_NODISCARD inline bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time)
+    MCPP_NODISCARD bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time)
     {
         return take(detail::to_tick_duration(rel_time));
     }
@@ -40,7 +40,7 @@ class semaphore : protected queue
     /// @return true if successful, false if the semaphore is unavailable
     /// @remark Thread context callable
     template <class Clock, class Duration>
-    MCPP_NODISCARD inline bool try_acquire_until(const std::chrono::time_point<Clock, Duration>& abs_time)
+    MCPP_NODISCARD bool try_acquire_until(const std::chrono::time_point<Clock, Duration>& abs_time)
     {
         return try_acquire_for(duration_until(abs_time));
     }
@@ -49,12 +49,12 @@ class semaphore : protected queue
     /// @param  update: the number of available signals to send
     /// @return true if all signals were sent, false if the count reached its maximum
     /// @remark Thread and ISR context callable
-    inline bool release(count_type update = 1) { return give(update); }
+    bool release(count_type update = 1) { return give(update); }
 
     /// @brief  Function to observe the semaphore's current acquirable count.
     /// @return The semaphore's acquirable count
     /// @remark Thread and ISR context callable
-    MCPP_NODISCARD inline count_type get_count() const { return queue::size(); }
+    MCPP_NODISCARD count_type get_count() const { return queue::size(); }
 
   protected:
     // actual FreeRTOS operations
@@ -81,28 +81,28 @@ class semaphore : protected queue
 
 /// @brief  Counting semaphore class.
 template <const semaphore::count_type MAX_VALUE = 1>
-class counting_semaphore : public semaphore
+class counting_semaphore final : public semaphore
 {
   public:
     /// @brief  Maximum value of the internal counter.
     MCPP_NODISCARD static constexpr count_type max() { return MAX_VALUE; }
 
     /// @brief  Constructs a counting semaphore statically.
-    counting_semaphore(count_type desired = 0) : semaphore(MAX_VALUE, desired) {}
+    explicit counting_semaphore(count_type desired = 0) : semaphore(MAX_VALUE, desired) {}
 };
 
 #endif // (configUSE_COUNTING_SEMAPHORES == 1)
 
 /// @brief  Binary semaphore class.
 // using binary_semaphore = std::counting_semaphore<1>;
-class binary_semaphore : public semaphore
+class binary_semaphore final : public semaphore
 {
   public:
     /// @brief  Maximum value of the internal counter.
     MCPP_NODISCARD static constexpr count_type max() { return 1; }
 
     /// @brief  Constructs a binary semaphore statically.
-    binary_semaphore(count_type desired = 0);
+    explicit binary_semaphore(count_type desired = 0);
 };
 } // namespace freertos
 
