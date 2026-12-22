@@ -392,7 +392,7 @@ void use_queue_interface(Queue& q)
     (void)q.available();
     q.reset();
     (void)q.push_front(value, tick_timer::duration(1));
-    (void)q.push_front(value, std::chrono::milliseconds(1));
+    (void)q.push_front(value, std::chrono::seconds(1)); // converts to ticks at any rate
     (void)q.push_back(value);
     (void)q.push_back(value, tick_timer::duration(1));
     (void)q.peek_front(&value);
